@@ -574,32 +574,26 @@ def stream_transition_statistics(
     partition,
 ):
     n = CONFIG["num_regions"]
+    K = CONFIG["fixed_point_candidates"]
 
     train_counts = np.zeros((n, n), dtype=np.int64)
     test_counts = np.zeros((n, n), dtype=np.int64)
 
-    fixed_A = []
-    fixed_B = []
+    best_drift = np.full(K, np.inf)
+    candidate_states = np.zeros(
+        (K, CONFIG["delay"] * 29 * CONFIG["pca_dim_per_layer"]),
+        dtype=np.float32,
+    )
 
-    rng = np.random.default_rng(CONFIG["seed"])
-    fixed_per_trajectory = CONFIG[
-        "fixed_point_samples_per_trajectory"
-    ]
+    def process(records, counts, find_candidates=False):
+        nonlocal best_drift, candidate_states
 
-    def process_records(records, counts, keep_fixed=False):
         for index, record in enumerate(records):
             states = extract_projected_states(
-                model,
-                tokenizer,
-                record,
-                pca_models,
+                model, tokenizer, record, pca_models
             )
 
-            a, b = make_pair_arrays(
-                states,
-                CONFIG["delay"],
-            )
-
+            a, b = make_pair_arrays(states, CONFIG["delay"])
             del states
 
             if a is None:
@@ -613,49 +607,39 @@ def stream_transition_statistics(
 
             np.add.at(counts, (source, target), 1)
 
-            if keep_fixed:
-                count = min(
-                    fixed_per_trajectory,
-                    len(a),
-                )
+            if find_candidates:
+                drift = np.linalg.norm(b - a, axis=1)
+                take = min(K, len(drift))
+                ids = np.argpartition(drift, take - 1)[:take]
 
-                selected = rng.choice(
-                    len(a),
-                    size=count,
-                    replace=False,
-                )
+                merged_drift = np.concatenate([
+                    best_drift,
+                    drift[ids],
+                ])
+                merged_states = np.concatenate([
+                    candidate_states,
+                    a[ids],
+                ])
 
-                fixed_A.append(a[selected].copy())
-                fixed_B.append(b[selected].copy())
+                keep = np.argpartition(
+                    merged_drift, K - 1
+                )[:K]
+
+                best_drift = merged_drift[keep]
+                candidate_states = merged_states[keep]
 
             del a, b, source, target
 
             if index % 20 == 0:
-                print(
-                    f"[Stream] {index + 1}/{len(records)}"
-                )
+                print(f"[Stream] {index + 1}/{len(records)}")
 
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+    print("[Stream] Training")
+    process(train_records, train_counts, True)
 
-    print("[Stream] Training trajectories")
-    process_records(
-        train_records,
-        train_counts,
-        keep_fixed=True,
-    )
+    print("[Stream] Testing")
+    process(test_records, test_counts, False)
 
-    print("[Stream] Testing trajectories")
-    process_records(
-        test_records,
-        test_counts,
-        keep_fixed=False,
-    )
-
-    fixed_A = np.concatenate(fixed_A, axis=0)
-    fixed_B = np.concatenate(fixed_B, axis=0)
-
-    return train_counts, test_counts, fixed_A, fixed_B
+    return train_counts, test_counts, candidate_states
 
 
 
@@ -1514,8 +1498,7 @@ def main():
     (
         train_counts,
         test_counts,
-        fixed_A,
-        fixed_B,
+        candidate_states,
     ) = stream_transition_statistics(
         model,
         tokenizer,
@@ -1551,6 +1534,8 @@ def main():
 
     print("Transition matrix:", P.shape)
 
+    
+
     print("\n========== 7. Stationary Distribution ==========")
 
     stationary, iterations = calculate_stationary_distribution(P)
@@ -1585,9 +1570,13 @@ def main():
 
     print("\n========== 11. Fixed Point Analysis ==========")
 
-    fixed_points = find_fixed_point_candidates(
-        fixed_A,
-        fixed_B,
+    fixed_points = find_global_fixed_point_candidates(
+        model,
+        tokenizer,
+        train_records,
+        pca_models,
+        scaler,
+        candidate_states,
     )
 
     print("\n========== 12. Test Transition Support ==========")
