@@ -65,6 +65,14 @@ CONFIG = {
     # 固定点分析保留的状态对
     "fixed_point_samples_per_trajectory": 16,
 
+    # 其他的降维工具
+    "reducer": "lfads",     # "lfads", "nlgssm"
+    "reducer_dim": 8,
+    "reducer_epochs": 100,
+    "reducer_batch_size": 4,
+    "reducer_lr": 1e-3,
+    "reducer_window": 256,
+
 }
 
 
@@ -74,22 +82,11 @@ CONFIG = {
 # ============================================================
 
 
-def collect_trajectories():
+def collect_trajectories(data, model, tokenizer):
 
-    print("\n[1/3] Loading GSM8K...")
-
-    dataset = load_data(CONFIG["gsm8k_dir"])
-
-    if "test" not in dataset:
-        raise RuntimeError(
-            "GSM8K 数据集中没有 test split。"
-        )
-
-    test_data = dataset["test"]
-
-    if len(test_data) < CONFIG["num_questions"]:
+    if len(data) < CONFIG["num_questions"]:
         raise ValueError(
-            f"test 数据只有 {len(test_data)} 道题，"
+            f"数据只有 {len(data)} 道题，"
             f"但要求 {CONFIG['num_questions']} 道。"
         )
 
@@ -97,23 +94,21 @@ def collect_trajectories():
     rng = np.random.default_rng(CONFIG["seed"])
 
     selected_ids = rng.choice(
-        len(test_data),
+        len(data),
         size=CONFIG["num_questions"],
         replace=False,
     )
 
     samples = [
-        test_data[int(i)]
+        data[int(i)]
         for i in selected_ids
     ]
 
     print("Selected questions:", len(samples))
 
-    print("\n[2/3] Loading model...")
+    
 
-    model, tokenizer = load_model(CONFIG["model_path"])
-
-    print("\n[3/3] Generating trajectories...")
+    print("\nGenerating trajectories...")
 
     records = []
 
@@ -166,7 +161,6 @@ def collect_trajectories():
                     },
                 })
 
-    del model
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
@@ -226,11 +220,11 @@ def split_by_question(trajectories):
 # 3. 提取 hidden state, PCA 降维
 # ============================================================
 
-# 需要一个训练好的pca模型
+# 需要一个训练好的reducer模型
 def extract_projected_states(
     model,
     record,
-    pca_models,
+    reducer_models,
 ):
     hidden = extract_hidden_states(
         record["sample_input"],
@@ -243,24 +237,11 @@ def extract_projected_states(
 
     T, L, H = hidden.shape
 
-    if L != len(pca_models):
-        raise ValueError(
-            f"PCA 数量错误：{len(pca_models)} != {L}"
-        )
-
-    if H != 1024:
-        raise ValueError(f"Hidden State 维度错误：{H}")
-
-    projected = np.empty(
-        (T, L, CONFIG["pca_dim_per_layer"]),
-        dtype=np.float32,
+    projected = transform_layerwise_sequences(
+        hidden,
+        reducer_models,
+        method=CONFIG["reducer"],
     )
-
-    # 逐层pca投影
-    for layer, pca in enumerate(pca_models):
-        projected[:, layer, :] = pca.transform(
-            hidden[:, layer, :]
-        )
 
     del hidden
 
@@ -288,15 +269,214 @@ def make_pair_arrays(states, delay):
 
 
 
+# ============================================================
+# 3. 降维方法大全
+# ============================================================
+# 训练 PCA 模型
+def fit_layerwise_pca(train_records, model):
+    rng = np.random.default_rng(CONFIG["seed"])
+
+    n_trajectories = min(
+        CONFIG["pca_calibration_trajectories"],
+        len(train_records),
+    )
+
+    selected = rng.choice(
+        len(train_records),
+        size=n_trajectories,
+        replace=False,
+    )
+
+    samples_by_layer = None
+
+    for idx in tqdm(selected, desc="PCA calibration"):
+        record = train_records[int(idx)]
+
+        hidden = extract_hidden_states(
+            record["sample_input"],
+            record["sample_output"],
+            model,
+        )
+
+        # [29, T, 1024]
+        hidden = hidden.float().numpy()
+
+        if samples_by_layer is None:
+            n_layers = hidden.shape[0]
+            samples_by_layer = [
+                [] for _ in range(n_layers)
+            ]
+
+        T = hidden.shape[1]
+
+        count = min(
+            T,
+            CONFIG["pca_samples_per_trajectory"],
+        )
+
+        positions = rng.choice(
+            T,
+            size=count,
+            replace=False,
+        )
+
+        for layer in range(n_layers):
+            samples_by_layer[layer].append(
+                hidden[layer, positions, :].copy()
+            )
+
+        del hidden
+
+    pca_models = []
+
+    for layer, samples in enumerate(samples_by_layer):
+        layer_data = np.concatenate(samples, axis=0)
+
+        pca = PCA(
+            n_components=CONFIG["pca_dim_per_layer"],
+            random_state=CONFIG["seed"],
+        )
+
+        pca.fit(layer_data)
+        pca_models.append(pca)
+
+        print(
+            f"[PCA] Layer {layer}: "
+            f"explained variance = "
+            f"{pca.explained_variance_ratio_.sum():.4f}"
+        )
+
+        del layer_data
+
+    return pca_models
 
 
+
+# ============================================================
+# 3. 降维方法大全
+# ============================================================
+from reducers import (
+    fit_layerwise_lfads,
+    fit_layerwise_nlgssm,
+    transform_layerwise_sequences,
+)
+
+# 从训练轨迹中提取一批连续的 Hidden States，作为 LFADS 或 NLGSSM 的训练数据。
+def collect_layer_sequences(records, model):
+    rng = np.random.default_rng(CONFIG["seed"])
+
+    n = min(
+        CONFIG["pca_calibration_trajectories"],
+        len(records),
+    )
+
+    selected = rng.choice(
+        len(records),
+        size=n,
+        replace=False,
+    )
+
+    window = CONFIG["reducer_window"]
+
+    layer_sequences = [
+        [] for _ in range(29)
+    ]
+
+    for idx in tqdm(
+        selected,
+        desc="Collecting sequences",
+    ):
+        record = records[int(idx)]
+
+        hidden = extract_hidden_states(
+            record["sample_input"],
+            record["sample_output"],
+            model,
+        )
+
+        # [29, T, 1024]
+        hidden = hidden.float().numpy()
+
+        T = hidden.shape[1]
+
+        if T < window:
+            del hidden
+            continue
+
+        start = int(
+            rng.integers(0, T - window + 1)
+        )
+
+        for layer in range(29):
+            sequence = hidden[
+                layer,
+                start:start + window,
+                :
+            ].copy()
+
+            layer_sequences[layer].append(
+                sequence
+            )
+
+        del hidden
+
+    for layer in range(29):
+        if len(layer_sequences[layer]) < 2:
+            raise RuntimeError(
+                f"Layer {layer} 有效轨迹不足。"
+            )
+
+    return layer_sequences
+
+
+def fit_advanced_reducer(train_records, model):
+    layer_sequences = collect_layer_sequences(
+        train_records,
+      model,
+    )
+
+    method = CONFIG["reducer"]
+
+    if method == "lfads":
+        models = fit_layerwise_lfads(
+            layer_sequences,
+            latent_dim=CONFIG["reducer_dim"],
+            epochs=CONFIG["reducer_epochs"],
+            batch_size=CONFIG["reducer_batch_size"],
+            learning_rate=CONFIG["reducer_lr"],
+        )
+
+    elif method == "nlgssm":
+        models = fit_layerwise_nlgssm(
+            layer_sequences,
+            latent_dim=CONFIG["reducer_dim"],
+            epochs=CONFIG["reducer_epochs"],
+            batch_size=CONFIG["reducer_batch_size"],
+            learning_rate=CONFIG["reducer_lr"],
+        )
+
+    else:
+        raise ValueError(
+            f"Unknown reducer: {method}"
+        )
+
+    del layer_sequences
+
+    return models
 # ============================================================
 # last. main函数
 # ============================================================
 
 def main():
+    print("Loading GSM8K...")
+    dataset = load_data(CONFIG["gsm8k_dir"])
+    test_data = dataset["test"]
+
+    print("\nLoading model...")
+    model, tokenizer = load_model(CONFIG["model_path"])
+
     # 1. 收集生成轨迹
-    records = collect_trajectories()
+    records = collect_trajectories(test_data, model, tokenizer)
 
     print("\nTrajectory collection completed.")
 
@@ -314,6 +494,11 @@ def main():
 
     # 4. 提取一条轨迹，检查接口
     print("\nChecking hidden-state extraction...")
+
+    pca_models = fit_layerwise_pca(
+        train_records,
+        model,
+    )
 
     projected = extract_projected_states(
         model,
