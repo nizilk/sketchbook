@@ -69,9 +69,9 @@ CONFIG = {
     "reducer": "lfads",     # "lfads", "nlgssm"
     "reducer_dim": 8,
     "reducer_epochs": 100,
-    "reducer_batch_size": 4,
+    "reducer_batch_size": 1,
     "reducer_lr": 1e-3,
-    "reducer_window": 256,
+    "reducer_fit_questions": 6,
 
 }
 
@@ -233,78 +233,33 @@ from reducers import (
     transform_layerwise_sequences,
 )
 
-# 从训练轨迹中提取一批连续的 Hidden States，作为 LFADS 或 NLGSSM 的训练数据。
-def collect_layer_sequences(records, model):
-    rng = np.random.default_rng(CONFIG["seed"])
+# 从训练轨迹中选一批连续的 Hidden States，按layer重新组织，作为 LFADS 或 NLGSSM 的训练数据。
+def collect_layer_sequences(hidden_states):
+    """
+    输入：
+        已经提取好的完整 Hidden States。
 
-    n = min(
-        CONFIG["pca_calibration_trajectories"],
-        len(records),
-    )
+    输出：
+        29 个 Layer 的完整轨迹列表。
+    """
+    num_layers = hidden_states[0]["hidden"].shape[0]
+    layer_sequences = [[] for _ in range(num_layers)]
 
-    selected = rng.choice(
-        len(records),
-        size=n,
-        replace=False,
-    )
-
-    window = CONFIG["reducer_window"]
-
-    layer_sequences = [
-        [] for _ in range(29)
-    ]
-
-    for idx in tqdm(
-        selected,
-        desc="Collecting sequences",
-    ):
-        record = records[int(idx)]
-
-        hidden = extract_hidden_states(
-            record["sample_input"],
-            record["sample_output"],
-            model,
-        )
+    for state in tqdm( hidden_states, desc="Collecting layer sequences", ):
 
         # [29, T, 1024]
-        hidden = hidden.float().numpy()
-
-        T = hidden.shape[1]
-
-        if T < window:
-            del hidden
-            continue
-
-        start = int(
-            rng.integers(0, T - window + 1)
-        )
-
-        for layer in range(29):
-            sequence = hidden[
-                layer,
-                start:start + window,
-                :
-            ].copy()
-
-            layer_sequences[layer].append(
-                sequence
-            )
-
-        del hidden
-
-    for layer in range(29):
-        if len(layer_sequences[layer]) < 2:
-            raise RuntimeError(
-                f"Layer {layer} 有效轨迹不足。"
-            )
+        for layer in range(num_layers):
+            sequence = state["hidden"][layer].numpy()
+            layer_sequences[layer].append(sequence)
 
     return layer_sequences
 
 
-def fit_advanced_reducer(train_records, model):
+# 训练拟合
+def fit_advanced_reducer(hidden_states):
+
     layer_sequences = collect_layer_sequences(
-        train_records,
-      model,
+        hidden_states
     )
 
     method = CONFIG["reducer"]
@@ -335,6 +290,89 @@ def fit_advanced_reducer(train_records, model):
     del layer_sequences
 
     return models
+
+
+
+def select_reducer_fit_records(records):
+
+    rng = np.random.default_rng(CONFIG["seed"])
+
+    question_ids = sorted({
+        record["question_id"]
+        for record in records
+    })
+
+    n = min(
+        CONFIG["reducer_fit_questions"],
+        len(question_ids),
+    )
+
+    selected_ids = set(
+        rng.choice(
+            question_ids,
+            size=n,
+            replace=False,
+        ).tolist()
+    )
+
+    fit_records = [
+        record
+        for record in records
+        if record["question_id"] in selected_ids
+    ]
+
+    remaining_records = [
+        record
+        for record in records
+        if record["question_id"] not in selected_ids
+    ]
+
+    print("Fit questions:", len(selected_ids))
+    print("Fit trajectories:", len(fit_records))
+    print("Remaining trajectories:", len(remaining_records))
+
+    return fit_records, remaining_records
+
+
+def extract_fit_hidden_states(records, model):
+
+    hidden_records = []
+
+    for record in tqdm(
+        records,
+        desc="Extracting fit Hidden States",
+    ):
+
+        hidden = extract_hidden_states(
+            record["sample_input"],
+            record["sample_output"],
+            model,
+        )
+
+        hidden_records.append({
+            "record": record,
+            "hidden": hidden,
+        })
+
+    return hidden_records
+
+
+def transform_one_record(record, hidden, reducer_models):
+
+    hidden_np = hidden.float().numpy()
+
+    latent = transform_layerwise_sequences(
+        hidden_np,
+        reducer_models,
+        method=CONFIG["reducer"],
+    )
+
+    return {
+        "question_id": record["question_id"],
+        "rollout_id": record["rollout_id"],
+        "latent_states": latent,
+    }
+
 
 
 def transform_records(records, model, reducer_models):
@@ -396,22 +434,70 @@ def main():
         tokenizer,
     )
 
-    # 5. 拟合 LFADS 或 NLGSSM
+    # 4. 选择拟合用的轨迹
+    fit_records, remaining_records = (
+        select_reducer_fit_records(records)
+    )
+
+    # 5. 只提取拟合轨迹的 Hidden States
+    print("\nExtracting fit Hidden States...")
+    fit_hidden_records = extract_fit_hidden_states(
+        fit_records,
+        model,
+    )
+
+    # 6. 拟合 LFADS 或 NLGSSM
     print("\nFitting reducer...")
     reducer_models = fit_advanced_reducer(
-        records,
-        model,
+        fit_hidden_records
     )
 
-    # 6. 转换
-    print("\nTransforming all trajectories...")
-    latents = transform_records(
-        records,
-        model,
-        reducer_models,
-    )
+    # 7. 转换已经提取过的拟合轨迹
+    print("\nTransforming fit trajectories...")
 
-    # 8. 保存结果
+    latent_records = []
+
+    for item in tqdm(
+        fit_hidden_records,
+        desc="Transforming fit trajectories",
+    ):
+
+        result = transform_one_record(
+            item["record"],
+            item["hidden"],
+            reducer_models,
+        )
+
+        latent_records.append(result)
+
+    # 8. 释放拟合阶段的 Hidden States
+    del fit_hidden_records
+
+    # 9. 剩余轨迹：提取一条，立即转换一条
+    print("\nExtracting and transforming remaining trajectories...")
+
+    for record in tqdm(
+        remaining_records,
+        desc="Remaining trajectories",
+    ):
+
+        hidden = extract_hidden_states(
+            record["sample_input"],
+            record["sample_output"],
+            model,
+        )
+
+        result = transform_one_record(
+            record,
+            hidden,
+            reducer_models,
+        )
+
+        latent_records.append(result)
+
+        del hidden
+
+    # 10. 保存全部 Latent States
     import pickle
 
     output_path = os.path.join(
@@ -419,27 +505,23 @@ def main():
         "latent_records.pkl",
     )
 
-    results = {
-        "latents": latents,
-    }
-
     with open(output_path, "wb") as f:
-        pickle.dump(results, f)
+        pickle.dump(latent_records, f)
 
-    # 9. 输出检查
     print("\n========== Final Check ==========")
-    print("Train trajectories:", len(train_latents))
-    print("Test trajectories:", len(test_latents))
 
-    if train_latents:
+    print("Total trajectories:", len(latent_records))
+
+    if latent_records:
         print(
             "Latent shape:",
-            train_latents[0]["latent_states"].shape,
+            latent_records[0]["latent_states"].shape,
         )
 
     print("Saved to:", output_path)
 
     del model
+
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
