@@ -1,7 +1,8 @@
 
 import os
+os.environ["CUDA_VISIBLE_DEVICES"] = "3"
 
-
+import gc
 import torch
 import numpy as np
 from tqdm import tqdm
@@ -28,6 +29,8 @@ CONFIG = {
     "num_rollouts": 4,     # 每道题生成 10 条回答
     "generation_batch_size": 2, # 每次处理 1 道题
     "max_new_tokens": 2048,
+    # 每道题最多抽取多少条轨迹用于拟合
+    "reducer_fit_rollouts_per_question": 2,
 
     # 稳定区域分析
     "num_metastable_sets": 3,
@@ -71,7 +74,6 @@ CONFIG = {
     "reducer_epochs": 100,
     "reducer_batch_size": 1,
     "reducer_lr": 1e-3,
-    "reducer_fit_questions": 6,
 
 }
 
@@ -292,42 +294,38 @@ def fit_advanced_reducer(hidden_states):
     return models
 
 
-
 def select_reducer_fit_records(records):
-
     rng = np.random.default_rng(CONFIG["seed"])
 
-    question_ids = sorted({
-        record["question_id"]
-        for record in records
-    })
+    grouped = {}
 
-    n = min(
-        CONFIG["reducer_fit_questions"],
-        len(question_ids),
-    )
+    for record in records:
+        qid = record["question_id"]
+        grouped.setdefault(qid, []).append(record)
 
-    selected_ids = set(
-        rng.choice(
-            question_ids,
-            size=n,
-            replace=False,
-        ).tolist()
-    )
+    fit_records = []
+    remaining_records = []
 
-    fit_records = [
-        record
-        for record in records
-        if record["question_id"] in selected_ids
+    max_rollouts = CONFIG[
+        "reducer_fit_rollouts_per_question"
     ]
 
-    remaining_records = [
-        record
-        for record in records
-        if record["question_id"] not in selected_ids
-    ]
+    for qid in sorted(grouped):
+        group = grouped[qid]
 
-    print("Fit questions:", len(selected_ids))
+        order = rng.permutation(len(group))
+
+        n_fit = min(max_rollouts, len(group))
+
+        fit_indices = set(order[:n_fit].tolist())
+
+        for i, record in enumerate(group):
+            if i in fit_indices:
+                fit_records.append(record)
+            else:
+                remaining_records.append(record)
+
+    print("Total questions:", len(grouped))
     print("Fit trajectories:", len(fit_records))
     print("Remaining trajectories:", len(remaining_records))
 
@@ -446,6 +444,13 @@ def main():
         model,
     )
 
+    # 5.5. 释放 Qwen，给 Reducer 训练腾出显存
+    print("\nReleasing Qwen model...")
+    del model
+    del tokenizer
+    gc.collect()
+    torch.cuda.empty_cache()
+
     # 6. 拟合 LFADS 或 NLGSSM
     print("\nFitting reducer...")
     reducer_models = fit_advanced_reducer(
@@ -473,6 +478,11 @@ def main():
     # 8. 释放拟合阶段的 Hidden States
     del fit_hidden_records
 
+    # 9. 重新加载 Qwen
+    print("\nReloading Qwen model...")
+    model, tokenizer = load_model(CONFIG["model_path"])
+    model.eval()
+
     # 9. 剩余轨迹：提取一条，立即转换一条
     print("\nExtracting and transforming remaining trajectories...")
 
@@ -496,17 +506,18 @@ def main():
         latent_records.append(result)
 
         del hidden
+        gc.collect()
 
     # 10. 保存全部 Latent States
-    import pickle
+    # import pickle
 
-    output_path = os.path.join(
-        CONFIG["output_dir"],
-        "latent_records.pkl",
-    )
+    # output_path = os.path.join(
+    #     CONFIG["output_dir"],
+    #     "latent_records.pkl",
+    # )
 
-    with open(output_path, "wb") as f:
-        pickle.dump(latent_records, f)
+    # with open(output_path, "wb") as f:
+    #     pickle.dump(latent_records, f)
 
     print("\n========== Final Check ==========")
 
@@ -518,7 +529,7 @@ def main():
             latent_records[0]["latent_states"].shape,
         )
 
-    print("Saved to:", output_path)
+    # print("Saved to:", output_path)
 
     del model
 
