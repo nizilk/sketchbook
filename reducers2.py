@@ -89,19 +89,21 @@ def sample_gaussian(mu, logvar):
 # 1. LFADS
 # ============================================================
 
+
 class LFADS(nn.Module):
     """
-    Continuous-observation LFADS.
+    LFADS architecture for continuous-valued observations.
 
-    Components:
-        Bidirectional encoder
-        Initial-condition posterior
-        Controller
-        Inferred inputs
-        Autoregressive input prior
-        Recurrent generator
-        Low-dimensional factors
-        Gaussian observation model
+    Standard LFADS components:
+    - Bidirectional generator encoder
+    - Bidirectional controller encoder
+    - Initial-condition posterior q(g0 | x)
+    - Controller RNN
+    - Inferred-input posterior q(u_t | x, g)
+    - Autoregressive prior p(u_t | u_{t-1})
+    - Recurrent generator
+    - Low-dimensional factors
+    - Gaussian observation model for continuous Hidden States
     """
 
     def __init__(
@@ -117,37 +119,47 @@ class LFADS(nn.Module):
         self.input_dim = input_dim
         self.factor_dim = factor_dim
         self.generator_dim = generator_dim
+        self.controller_dim = controller_dim
         self.input_dim_latent = input_dim_latent
 
-        # Bidirectional encoder
-        self.encoder = nn.GRU(
+        # Normalize each hidden-state feature.
+        self.register_buffer(
+            "input_mean",
+            torch.zeros(input_dim),
+        )
+        self.register_buffer(
+            "input_std",
+            torch.ones(input_dim),
+        )
+
+        # Separate bidirectional encoder for initial condition.
+        self.initial_encoder = nn.GRU(
             input_size=input_dim,
             hidden_size=controller_dim,
             batch_first=True,
             bidirectional=True,
         )
 
-        encoder_dim = controller_dim * 2
-
-        # Initial generator state posterior
-        self.initial_encoder = nn.Sequential(
-            nn.Linear(encoder_dim, controller_dim),
-            nn.GELU(),
-        )
-
         self.g0_mu = nn.Linear(
-            controller_dim,
+            controller_dim * 2,
             generator_dim,
         )
-
         self.g0_logvar = nn.Linear(
-            controller_dim,
+            controller_dim * 2,
             generator_dim,
         )
 
-        # Controller
+        # Separate bidirectional encoder for controller inputs.
+        self.controller_encoder = nn.GRU(
+            input_size=input_dim,
+            hidden_size=controller_dim,
+            batch_first=True,
+            bidirectional=True,
+        )
+
+        # Controller receives encoder output and previous factors.
         self.controller = nn.GRUCell(
-            encoder_dim + generator_dim,
+            controller_dim * 2 + factor_dim,
             controller_dim,
         )
 
@@ -155,75 +167,143 @@ class LFADS(nn.Module):
             controller_dim,
             input_dim_latent,
         )
-
         self.input_logvar = nn.Linear(
             controller_dim,
             input_dim_latent,
         )
 
-        # Autoregressive prior for inferred inputs
-        self.input_prior = nn.Parameter(
-            torch.tensor(0.8)
+        # Autoregressive prior for inferred inputs.
+        # Diagonal AR coefficients are constrained to (-1, 1).
+        self.input_ar_raw = nn.Parameter(
+            torch.zeros(input_dim_latent)
         )
-
         self.input_prior_logvar = nn.Parameter(
             torch.zeros(input_dim_latent)
         )
 
-        # Generator
+        # Recurrent generator.
         self.generator = nn.GRUCell(
             input_dim_latent,
             generator_dim,
         )
 
-        # Factors
+        # Low-dimensional temporal factors.
         self.factor_readout = nn.Linear(
             generator_dim,
             factor_dim,
         )
 
-        # Continuous observation reconstruction
+        # Continuous observation model.
         self.observation_readout = nn.Linear(
             factor_dim,
             input_dim,
         )
-
         self.observation_logvar = nn.Parameter(
             torch.zeros(input_dim)
         )
 
+    def set_normalizer(self, mean, std):
+        self.input_mean.copy_(
+            torch.as_tensor(
+                mean,
+                dtype=self.input_mean.dtype,
+                device=self.input_mean.device,
+            )
+        )
+        self.input_std.copy_(
+            torch.as_tensor(
+                std,
+                dtype=self.input_std.dtype,
+                device=self.input_std.device,
+            ).clamp_min(torch.finfo(self.input_std.dtype).eps)
+        )
+
+    def normalize(self, x):
+        return (x - self.input_mean) / self.input_std
+
+    @staticmethod
+    def sample_gaussian(mu, logvar):
+        return mu + torch.exp(0.5 * logvar) * torch.randn_like(mu)
+
+    @staticmethod
+    def gaussian_kl(q_mu, q_logvar, p_mu, p_logvar):
+        q_var = torch.exp(q_logvar)
+        p_var = torch.exp(p_logvar)
+
+        return 0.5 * (
+            p_logvar
+            - q_logvar
+            + (q_var + (q_mu - p_mu).pow(2)) / p_var
+            - 1.0
+        ).sum(dim=-1)
+
+    def _encode(self, x, lengths):
+        packed = nn.utils.rnn.pack_padded_sequence(
+            x,
+            lengths.detach().cpu(),
+            batch_first=True,
+            enforce_sorted=False,
+        )
+
+        # Initial-condition encoder.
+        _, initial_hidden = self.initial_encoder(packed)
+
+        initial_features = torch.cat(
+            [
+                initial_hidden[-2],
+                initial_hidden[-1],
+            ],
+            dim=-1,
+        )
+
+        g0_mu = self.g0_mu(initial_features)
+        g0_logvar = self.g0_logvar(
+            initial_features
+        ).clamp(-8, 5)
+
+        # Controller encoder.
+        packed_controller, _ = self.controller_encoder(packed)
+
+        controller_features, _ = (
+            nn.utils.rnn.pad_packed_sequence(
+                packed_controller,
+                batch_first=True,
+                total_length=x.shape[1],
+            )
+        )
+
+        return controller_features, g0_mu, g0_logvar
+
     def forward(self, x, mask):
-        B, T, D = x.shape
+        x = self.normalize(x)
 
-        encoder_out, _ = self.encoder(x)
+        batch_size, time_steps, _ = x.shape
+        lengths = mask.sum(dim=1).long()
 
-        pooled = (
-            encoder_out * mask.unsqueeze(-1)
-        ).sum(dim=1) / mask.sum(
-            dim=1,
-            keepdim=True,
-        ).clamp_min(1.0)
+        encoder_out, g0_mu, g0_logvar = self._encode(
+            x,
+            lengths,
+        )
 
-        initial = self.initial_encoder(pooled)
-
-        g0_mu = self.g0_mu(initial)
-        g0_logvar = self.g0_logvar(initial).clamp(-8, 5)
-
-        g = sample_gaussian(
+        # Sample initial generator state.
+        g = self.sample_gaussian(
             g0_mu,
             g0_logvar,
         )
 
-        controller_state = torch.zeros(
-            B,
-            self.controller.hidden_size,
-            device=x.device,
+        controller_state = x.new_zeros(
+            batch_size,
+            self.controller_dim,
         )
 
-        previous_input = torch.zeros(
-            B,
+        previous_factor = x.new_zeros(
+            batch_size,
+            self.factor_dim,
+        )
+
+        previous_input = x.new_zeros(
+            batch_size,
             self.input_dim_latent,
-            device=x.device,
         )
 
         factors = []
@@ -232,91 +312,93 @@ class LFADS(nn.Module):
         input_logvars = []
         input_samples = []
 
-        for t in range(T):
+        for t in range(time_steps):
+            active = mask[:, t].unsqueeze(-1).bool()
+
+            # Controller uses the previous factor.
             controller_input = torch.cat(
                 [
                     encoder_out[:, t, :],
-                    g,
+                    previous_factor,
                 ],
                 dim=-1,
             )
 
-            controller_state = self.controller(
+            new_controller_state = self.controller(
                 controller_input,
                 controller_state,
             )
 
-            u_mu = self.input_mu(controller_state)
+            controller_state = torch.where(
+                active,
+                new_controller_state,
+                controller_state,
+            )
 
+            # Approximate posterior of inferred input.
+            u_mu = self.input_mu(controller_state)
             u_logvar = self.input_logvar(
                 controller_state
             ).clamp(-8, 5)
 
-            u = sample_gaussian(
+            u = self.sample_gaussian(
                 u_mu,
                 u_logvar,
             )
 
-            g = self.generator(u, g)
+            # Do not update padded sequences.
+            u = torch.where(
+                active,
+                u,
+                previous_input,
+            )
+
+            # Generator update.
+            new_g = self.generator(u, g)
+            g = torch.where(active, new_g, g)
 
             factor = self.factor_readout(g)
+            reconstruction = self.observation_readout(factor)
 
-            reconstruction = self.observation_readout(
-                factor
+            previous_factor = torch.where(
+                active,
+                factor,
+                previous_factor,
             )
+            previous_input = u
 
             factors.append(factor)
             reconstructions.append(reconstruction)
-
             input_mus.append(u_mu)
             input_logvars.append(u_logvar)
             input_samples.append(u)
 
-            previous_input = u
-
-        factors = torch.stack(factors, dim=1)
-
-        reconstruction = torch.stack(
-            reconstructions,
-            dim=1,
-        )
-
-        input_mus = torch.stack(
-            input_mus,
-            dim=1,
-        )
-
-        input_logvars = torch.stack(
-            input_logvars,
-            dim=1,
-        )
-
-        input_samples = torch.stack(
-            input_samples,
-            dim=1,
-        )
-
         return {
-            "factors": factors,
-            "reconstruction": reconstruction,
+            "factors": torch.stack(factors, dim=1),
+            "reconstruction": torch.stack(
+                reconstructions,
+                dim=1,
+            ),
             "g0_mu": g0_mu,
             "g0_logvar": g0_logvar,
-            "input_mu": input_mus,
-            "input_logvar": input_logvars,
-            "input_samples": input_samples,
+            "input_mu": torch.stack(input_mus, dim=1),
+            "input_logvar": torch.stack(input_logvars, dim=1),
+            "input_samples": torch.stack(input_samples, dim=1),
         }
 
     def loss(self, x, mask, output):
+        x = self.normalize(x)
         recon = output["reconstruction"]
 
-        obs_logvar = self.observation_logvar.clamp(
-            -8, 8
-        )
+        # Gaussian negative log likelihood.
+        obs_logvar = self.observation_logvar.clamp(-8, 8)
 
-        recon_error = (
-            (x - recon).pow(2)
-            * torch.exp(-obs_logvar)
+        recon_error = 0.5 * (
+            (x - recon).pow(2) * torch.exp(-obs_logvar)
             + obs_logvar
+            + torch.log(
+                x.new_tensor(2.0 * torch.pi)
+            )
         )
 
         recon_error = recon_error.sum(dim=-1)
@@ -325,33 +407,33 @@ class LFADS(nn.Module):
             recon_error * mask
         ).sum() / mask.sum().clamp_min(1.0)
 
-        # Initial condition KL
-        g0_kl = gaussian_kl(
+        # Initial-state KL: q(g0 | x) against N(0, I).
+        g0_kl = self.gaussian_kl(
             output["g0_mu"],
             output["g0_logvar"],
             torch.zeros_like(output["g0_mu"]),
             torch.zeros_like(output["g0_logvar"]),
-        )
+        ).mean()
 
-        g0_kl = g0_kl.mean()
-
-        # Autoregressive inferred-input prior KL
+        # Autoregressive prior for inferred inputs.
         u_mu = output["input_mu"]
         u_logvar = output["input_logvar"]
         u_samples = output["input_samples"]
 
         prior_mu = torch.zeros_like(u_mu)
 
-        prior_mu[:, 1:, :] = (
-            self.input_prior
-            * u_samples[:, :-1, :]
-        )
+        rho = torch.tanh(self.input_ar_raw)
+
+        if u_mu.shape[1] > 1:
+            prior_mu[:, 1:, :] = (
+                rho * u_samples[:, :-1, :]
+            )
 
         prior_logvar = self.input_prior_logvar.clamp(
             -8, 8
         ).view(1, 1, -1).expand_as(u_logvar)
 
-        u_kl = gaussian_kl(
+        input_kl_per_step = self.gaussian_kl(
             u_mu,
             u_logvar,
             prior_mu,
@@ -359,7 +441,7 @@ class LFADS(nn.Module):
         )
 
         input_kl = (
-            u_kl * mask
+            input_kl_per_step * mask
         ).sum() / mask.sum().clamp_min(1.0)
 
         total = (
@@ -377,44 +459,41 @@ class LFADS(nn.Module):
 
     @torch.no_grad()
     def encode(self, x):
-        """
-        Return posterior mean factors.
-
-        x: [B, T, D]
-        output: [B, T, factor_dim]
-        """
-
         self.eval()
+        x = self.normalize(x)
 
-        B, T, D = x.shape
-
-        encoder_out, _ = self.encoder(x)
-
-        pooled = encoder_out.mean(dim=1)
-
-        initial = self.initial_encoder(pooled)
-
-        g = self.g0_mu(initial)
-
-        controller_state = torch.zeros(
-            B,
-            self.controller.hidden_size,
+        batch_size, time_steps, _ = x.shape
+        lengths = torch.full(
+            (batch_size,),
+            time_steps,
+            dtype=torch.long,
             device=x.device,
         )
 
-        previous_input = torch.zeros(
-            B,
-            self.input_dim_latent,
-            device=x.device,
+        encoder_out, g0_mu, _ = self._encode(
+            x,
+            lengths,
+        )
+
+        # Use posterior means for deterministic projection.
+        g = g0_mu
+
+        controller_state = x.new_zeros(
+            batch_size,
+            self.controller_dim,
+        )
+        previous_factor = x.new_zeros(
+            batch_size,
+            self.factor_dim,
         )
 
         factors = []
 
-        for t in range(T):
+        for t in range(time_steps):
             controller_input = torch.cat(
                 [
                     encoder_out[:, t, :],
-                    g,
+                    previous_factor,
                 ],
                 dim=-1,
             )
@@ -424,15 +503,17 @@ class LFADS(nn.Module):
                 controller_state,
             )
 
+            # Use posterior mean, not a random sample.
             u = self.input_mu(controller_state)
 
             g = self.generator(u, g)
+            factor = self.factor_readout(g)
 
-            factors.append(
-                self.factor_readout(g)
-            )
+            factors.append(factor)
+            previous_factor = factor
 
         return torch.stack(factors, dim=1)
+
 
 
 # ============================================================
@@ -716,11 +797,12 @@ def train_sequence_model(
 # 4. 按 Layer 拟合 LFADS
 # ============================================================
 
+
 def fit_layerwise_lfads(
     layer_sequences,
     latent_dim=8,
     epochs=100,
-    batch_size=4,
+    batch_size=1,
     learning_rate=1e-3,
     device="cuda",
 ):
@@ -732,9 +814,38 @@ def fit_layerwise_lfads(
         sequences = layer_sequences[layer]
 
         model = LFADS(
-            input_dim=1024,
+            input_dim=sequences[0].shape[-1],
             factor_dim=latent_dim,
         )
+
+        # Calculate feature-wise statistics for this layer.
+        total_sum = np.zeros(
+            model.input_dim,
+            dtype=np.float64,
+        )
+        total_sq_sum = np.zeros(
+            model.input_dim,
+            dtype=np.float64,
+        )
+        total_count = 0
+
+        for sequence in sequences:
+            sequence = np.asarray(
+                sequence,
+                dtype=np.float64,
+            )
+            total_sum += sequence.sum(axis=0)
+            total_sq_sum += (sequence ** 2).sum(axis=0)
+            total_count += len(sequence)
+
+        mean = total_sum / total_count
+        variance = (
+            total_sq_sum / total_count
+            - mean ** 2
+        )
+        std = np.sqrt(np.maximum(variance, 0.0))
+
+        model.set_normalizer(mean, std)
 
         model = train_sequence_model(
             model,
@@ -748,7 +859,9 @@ def fit_layerwise_lfads(
 
         model = model.cpu()
         models.append(model)
-        torch.cuda.empty_cache()
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     return models
 
