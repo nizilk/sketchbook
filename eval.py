@@ -231,7 +231,8 @@ from extract import (
 from test import (
     CONFIG,
     collect_trajectories,
-    extract_fit_hidden_states
+    extract_fit_hidden_states,
+    collect_layer_sequences
 )
 
 test_data = load_data(CONFIG["gsm8k_dir"])["test"]
@@ -272,4 +273,40 @@ del tokenizer
 gc.collect()
 torch.cuda.empty_cache()
 
+# 1. Organize Hidden States by layer.
+eval_layer_sequences = collect_layer_sequences(
+    hidden_records
+)
 
+# 2. Evaluate all LFADS layers.
+results = evaluate_layerwise_lfads(
+    models,
+    eval_layer_sequences,
+    device="cuda",
+)
+
+# 3. Save evaluation results.
+import json
+
+result_path = os.path.join(
+    "./dynamics_results",
+    "lfads_eval_results.json",
+)
+
+with open(result_path, "w", encoding="utf-8") as f:
+    json.dump(
+        results,
+        f,
+        indent=2,
+        ensure_ascii=False,
+    )
+
+print("Evaluation saved:", result_path)
+
+# 4. Release memory.
+del eval_layer_sequences
+del hidden_records
+del models
+
+gc.collect()
+torch.cuda.empty_cache()
