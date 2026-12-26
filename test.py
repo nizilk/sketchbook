@@ -83,7 +83,7 @@ CONFIG = {
 # ============================================================
 
 
-def collect_trajectories(data, model, tokenizer):
+def collect_trajectories(data, model, tokenizer, size=None):
 
     if len(data) < CONFIG["num_questions"]:
         raise ValueError(
@@ -94,16 +94,20 @@ def collect_trajectories(data, model, tokenizer):
     # 固定随机种子，保证题目选择可复现
     rng = np.random.default_rng(CONFIG["seed"])
 
-    selected_ids = rng.choice(
-        len(data),
-        size=CONFIG["num_questions"],
-        replace=False,
-    )
+    if size:
 
-    samples = [
-        data[int(i)]
-        for i in selected_ids
-    ]
+        selected_ids = rng.choice(
+            len(data),
+            size=size,
+            replace=False,
+        )
+
+        samples = [
+            data[int(i)]
+            for i in selected_ids
+        ]
+    else:
+        samples = data
 
     print("Selected questions:", len(samples))
 
@@ -181,39 +185,6 @@ def collect_trajectories(data, model, tokenizer):
 
     return records
 
-
-
-# ============================================================
-# 3. 按题目划分训练集和测试集
-# ============================================================
-
-def split_by_question(trajectories):
-    question_ids = sorted({
-        x["question_id"]
-        for x in trajectories
-    })
-
-    rng = np.random.default_rng(CONFIG["seed"])
-    rng.shuffle(question_ids)
-
-    n_test = max(
-        1,
-        int(len(question_ids) * CONFIG["test_ratio"])
-    )
-
-    test_ids = set(question_ids[:n_test])
-
-    train = [
-        x for x in trajectories
-        if x["question_id"] not in test_ids
-    ]
-
-    test = [
-        x for x in trajectories
-        if x["question_id"] in test_ids
-    ]
-
-    return train, test
 
 
 
@@ -394,6 +365,7 @@ def main():
         test_data,
         model,
         tokenizer,
+        size=CONFIG["num_questions"],
     )
 
     # 4. 只提取拟合轨迹的 Hidden States
