@@ -31,8 +31,6 @@ CONFIG = {
     "num_rollouts": 4,     # 每道题生成 10 条回答
     "generation_batch_size": 2, # 每次处理 1 道题
     "max_new_tokens": 2048,
-    # 每道题最多抽取多少条轨迹用于拟合
-    "reducer_fit_rollouts_per_question": 2,
 
     # 稳定区域分析
     "num_metastable_sets": 3,
@@ -154,7 +152,7 @@ def collect_trajectories(data, model, tokenizer):
                     )
 
                 records.append({
-                    "question_id": start + idx,
+                    "question_id": int(selected_ids[start + idx]),
                     "rollout_id": output["sample_id"],
 
                     # 与 extract_hidden_states() 的参数一致
@@ -296,42 +294,6 @@ def fit_advanced_reducer(hidden_states):
     return models
 
 
-def select_reducer_fit_records(records):
-    rng = np.random.default_rng(CONFIG["seed"])
-
-    grouped = {}
-
-    for record in records:
-        qid = record["question_id"]
-        grouped.setdefault(qid, []).append(record)
-
-    fit_records = []
-    remaining_records = []
-
-    max_rollouts = CONFIG[
-        "reducer_fit_rollouts_per_question"
-    ]
-
-    for qid in sorted(grouped):
-        group = grouped[qid]
-
-        order = rng.permutation(len(group))
-
-        n_fit = min(max_rollouts, len(group))
-
-        fit_indices = set(order[:n_fit].tolist())
-
-        for i, record in enumerate(group):
-            if i in fit_indices:
-                fit_records.append(record)
-            else:
-                remaining_records.append(record)
-
-    print("Total questions:", len(grouped))
-    print("Fit trajectories:", len(fit_records))
-    print("Remaining trajectories:", len(remaining_records))
-
-    return fit_records, remaining_records
 
 
 def extract_fit_hidden_states(records, model):
