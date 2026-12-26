@@ -14,7 +14,6 @@ from extract import (
     extract_hidden_states,
 )
 
-from eval import evaluate_reconstruction
 
 
 # ============================================================
