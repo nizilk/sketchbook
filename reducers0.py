@@ -554,6 +554,8 @@ class LFADS(nn.Module):
 
 
 
+
+
 # ============================================================
 # 2. 非线性 Gaussian State Space Model
 # ============================================================
@@ -1008,3 +1010,86 @@ def transform_layerwise_sequences(
         torch.cuda.empty_cache()
 
     return projected
+
+
+
+# ============================================================
+# 7. 保存和加载lfads
+# ============================================================
+def save_layerwise_lfads(
+    models,
+    save_path,
+    metadata=None,
+):
+    """
+    Save all layer-wise LFADS models.
+    """
+
+    if not models:
+        raise ValueError("No LFADS models to save.")
+
+    first = models[0]
+
+    model_config = {
+        "input_dim": first.input_dim,
+        "factor_dim": first.factor_dim,
+        "generator_dim": first.generator_dim,
+        "controller_dim": first.controller_dim,
+        "input_dim_latent": first.input_dim_latent,
+    }
+
+    checkpoint = {
+        "format_version": 1,
+        "model_config": model_config,
+        "num_layers": len(models),
+        "models": [
+            {
+                key: value.detach().cpu()
+                for key, value in model.state_dict().items()
+            }
+            for model in models
+        ],
+        "metadata": metadata or {},
+    }
+
+    torch.save(checkpoint, save_path)
+
+    print(f"LFADS models saved to: {save_path}")
+
+
+def load_layerwise_lfads(
+    checkpoint_path,
+    device="cpu",
+):
+    """
+    Load all layer-wise LFADS models.
+    """
+
+    checkpoint = torch.load(
+        checkpoint_path,
+        map_location="cpu",
+        weights_only=True,
+    )
+
+    if checkpoint["format_version"] != 1:
+        raise ValueError("Unsupported checkpoint version.")
+
+    model_config = checkpoint["model_config"]
+
+    models = []
+
+    for state_dict in checkpoint["models"]:
+        model = LFADS(**model_config)
+        model.load_state_dict(state_dict)
+        model.to(device)
+        model.eval()
+        models.append(model)
+
+    if len(models) != checkpoint["num_layers"]:
+        raise RuntimeError("Loaded model count is incorrect.")
+
+    metadata = checkpoint["metadata"]
+
+    print(f"Loaded {len(models)} LFADS models.")
+
+    return models, metadata
