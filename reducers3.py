@@ -161,7 +161,7 @@ class LFADS(nn.Module):
 
         # Controller receives encoder output and previous factors.
         self.controller = nn.GRUCell(
-            controller_dim * 2 + factor_dim,
+            controller_dim * 2 + generator_dim,
             controller_dim,
         )
 
@@ -298,7 +298,6 @@ class LFADS(nn.Module):
             self.controller_dim,
         )
 
-        previous_factor = self.factor_readout(g)
 
         previous_input = x.new_zeros(
             batch_size,
@@ -318,7 +317,7 @@ class LFADS(nn.Module):
             controller_input = torch.cat(
                 [
                     encoder_out[:, t, :],
-                    previous_factor,
+                    g,
                 ],
                 dim=-1,
             )
@@ -359,11 +358,6 @@ class LFADS(nn.Module):
             factor = self.factor_readout(g)
             reconstruction = self.observation_readout(factor)
 
-            previous_factor = torch.where(
-                active,
-                factor,
-                previous_factor,
-            )
             previous_input = u
 
             factors.append(factor)
@@ -481,7 +475,6 @@ class LFADS(nn.Module):
             batch_size,
             self.controller_dim,
         )
-        previous_factor = self.factor_readout(g)
 
         factors = []
 
@@ -489,7 +482,7 @@ class LFADS(nn.Module):
             controller_input = torch.cat(
                 [
                     encoder_out[:, t, :],
-                    previous_factor,
+                    g,
                 ],
                 dim=-1,
             )
@@ -506,7 +499,6 @@ class LFADS(nn.Module):
             factor = self.factor_readout(g)
 
             factors.append(factor)
-            previous_factor = factor
 
         return torch.stack(factors, dim=1)
 
