@@ -1,6 +1,9 @@
+import os
+os.environ["CUDA_VISIBLE_DEVICES"]="2"
 
 import numpy as np
 import torch
+import gc
 
 
 def evaluate_reconstruction(
@@ -162,3 +165,111 @@ def evaluate_reconstruction(
         "num_sequences": len(test_sequences),
         "num_tokens": total_tokens,
     }
+
+
+
+
+def evaluate_layerwise_lfads(
+    models,
+    layer_sequences,
+    device="cuda",
+):
+    """
+    models:
+        29 trained LFADS models.
+
+    layer_sequences:
+        29 lists.
+        Each sequence has shape [T, 1024].
+    """
+
+    if len(models) != len(layer_sequences):
+        raise ValueError("Layer count mismatch.")
+
+    results = []
+
+    for layer, (model, sequences) in enumerate(
+        zip(models, layer_sequences)
+    ):
+        train_mean = (
+            model.input_mean.detach().cpu().numpy()
+        )
+        train_std = (
+            model.input_std.detach().cpu().numpy()
+        )
+
+        result = evaluate_reconstruction(
+            model=model,
+            test_sequences=sequences,
+            method="lfads",
+            train_mean=train_mean,
+            train_std=train_std,
+            device=device,
+        )
+
+        result["layer"] = layer
+        results.append(result)
+
+        print(
+            f"Layer {layer}: "
+            f"MSE={result['MSE']:.6f}, "
+            f"RMSE={result['RMSE']:.6f}, "
+            f"R2={result['R2']:.6f}"
+        )
+
+    return results
+
+
+
+
+from extract import (
+    load_data,
+    load_model,
+    generate_batch,
+    extract_hidden_states,
+)
+from test import (
+    CONFIG,
+    collect_trajectories,
+    extract_fit_hidden_states
+)
+
+test_data = load_data(CONFIG["gsm8k_dir"])["test"]
+model, tokenizer = load_model(CONFIG["model_path"])
+model.eval()
+
+from reducers import load_layerwise_lfads
+
+models, metadata = load_layerwise_lfads(
+    "./dynamics_results/lfads_models.pt",
+    device="cpu",
+)
+
+training_ids = set(
+    metadata["training_question_ids"]
+)
+
+eval_data = [
+    test_data[i] for i in range(len(test_data))
+    if i not in training_ids
+]
+
+
+records = collect_trajectories(
+    eval_data,
+    model,
+    tokenizer,
+)
+
+hidden_records = extract_fit_hidden_states(
+    records,
+    model,
+)
+
+
+del model
+del tokenizer
+gc.collect()
+torch.cuda.empty_cache()
+
+
