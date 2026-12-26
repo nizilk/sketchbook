@@ -6,6 +6,8 @@ import torch.nn.functional as F
 
 from torch.utils.data import DataLoader
 
+from tqdm import tqdm
+
 
 # ============================================================
 # 通用工具
@@ -296,10 +298,7 @@ class LFADS(nn.Module):
             self.controller_dim,
         )
 
-        previous_factor = x.new_zeros(
-            batch_size,
-            self.factor_dim,
-        )
+        previous_factor = self.factor_readout(g)
 
         previous_input = x.new_zeros(
             batch_size,
@@ -482,10 +481,7 @@ class LFADS(nn.Module):
             batch_size,
             self.controller_dim,
         )
-        previous_factor = x.new_zeros(
-            batch_size,
-            self.factor_dim,
-        )
+        previous_factor = self.factor_readout(g)
 
         factors = []
 
@@ -735,7 +731,7 @@ def train_sequence_model(
 
     indices = np.arange(len(sequences))
 
-    for epoch in range(epochs):
+    for epoch in tqdm(range(epochs), desc=f"[{description}]"):
         np.random.shuffle(indices)
 
         model.train()
@@ -782,8 +778,7 @@ def train_sequence_model(
             batches += 1
 
         if (epoch + 1) % 10 == 0:
-            print(
-                f"[{description}] "
+            tqdm.write(
                 f"Epoch {epoch + 1}/{epochs}, "
                 f"Loss {epoch_loss / max(batches, 1):.6f}"
             )
