@@ -14,6 +14,8 @@ from extract import (
     extract_hidden_states,
 )
 
+from eval import evaluate_reconstruction
+
 
 # ============================================================
 # 1. 实验配置
@@ -436,6 +438,8 @@ def main():
     fit_records, remaining_records = (
         select_reducer_fit_records(records)
     )
+
+    _, test_seq = split_by_question(remaining_records)
 
     # 5. 只提取拟合轨迹的 Hidden States
     print("\nExtracting fit Hidden States...")
