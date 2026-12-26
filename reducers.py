@@ -443,7 +443,9 @@ class LFADS(nn.Module):
 
         prior_mu = torch.zeros_like(u_mu)
 
-        rho = torch.sigmoid(self.input_ar_raw)
+        rho = torch.sigmoid(
+            self.input_ar_raw
+        ).clamp(max=1.0 - 1e-5)
 
         if u_mu.shape[1] > 1:
             prior_mu[:, 1:, :] = (
@@ -1093,3 +1095,5 @@ def load_layerwise_lfads(
     print(f"Loaded {len(models)} LFADS models.")
 
     return models, metadata
+
+
