@@ -1,5 +1,6 @@
 
 import numpy as np
+import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -165,6 +166,10 @@ class LFADS(nn.Module):
             controller_dim,
         )
 
+        self.controller_initial = nn.Parameter(
+            torch.zeros(controller_dim)
+        )
+
         self.input_mu = nn.Linear(
             controller_dim,
             input_dim_latent,
@@ -176,11 +181,26 @@ class LFADS(nn.Module):
 
         # Autoregressive prior for inferred inputs.
         # Diagonal AR coefficients are constrained to (-1, 1).
-        self.input_ar_raw = nn.Parameter(
-            torch.zeros(input_dim_latent)
+        prior_ar_tau = 10.0
+        prior_stationary_var = 0.1
+
+        alpha_init = math.exp(-1.0 / prior_ar_tau)
+        alpha_raw_init = math.log(
+            alpha_init / (1.0 - alpha_init)
         )
+
+        self.input_ar_raw = nn.Parameter(
+            torch.full(
+                (input_dim_latent,),
+                alpha_raw_init,
+            )
+        )
+
         self.input_prior_logvar = nn.Parameter(
-            torch.zeros(input_dim_latent)
+            torch.full(
+                (input_dim_latent,),
+                math.log(prior_stationary_var),
+            )
         )
 
         # Recurrent generator.
@@ -293,9 +313,10 @@ class LFADS(nn.Module):
             g0_logvar,
         )
 
-        controller_state = x.new_zeros(
-            batch_size,
-            self.controller_dim,
+        controller_state = (
+            self.controller_initial
+            .unsqueeze(0)
+            .expand(batch_size, -1)
         )
 
         previous_factor = self.factor_readout(g)
@@ -385,7 +406,9 @@ class LFADS(nn.Module):
             "input_samples": torch.stack(input_samples, dim=1),
         }
 
+
     def loss(self, x, mask, output):
+
         x = self.normalize(x)
         recon = output["reconstruction"]
 
@@ -395,42 +418,58 @@ class LFADS(nn.Module):
         recon_error = 0.5 * (
             (x - recon).pow(2) * torch.exp(-obs_logvar)
             + obs_logvar
-            + torch.log(
-                x.new_tensor(2.0 * torch.pi)
-            )
+            + torch.log(x.new_tensor(2.0 * torch.pi))
         )
 
         recon_error = recon_error.sum(dim=-1)
 
-        reconstruction_loss = (
+        # Reconstruction cost for each sequence.
+        reconstruction_per_sequence = (
             recon_error * mask
-        ).sum() / mask.sum().clamp_min(1.0)
+        ).sum(dim=1)
 
-        # Initial-state KL: q(g0 | x) against N(0, I).
-        g0_kl = self.gaussian_kl(
+        # Initial-state KL for each sequence.
+        g0_kl_per_sequence = self.gaussian_kl(
             output["g0_mu"],
             output["g0_logvar"],
             torch.zeros_like(output["g0_mu"]),
             torch.zeros_like(output["g0_logvar"]),
-        ).mean()
+        )
 
-        # Autoregressive prior for inferred inputs.
+        # Inferred-input KL.
         u_mu = output["input_mu"]
         u_logvar = output["input_logvar"]
         u_samples = output["input_samples"]
 
         prior_mu = torch.zeros_like(u_mu)
 
-        rho = torch.tanh(self.input_ar_raw)
+        rho = torch.sigmoid(self.input_ar_raw)
 
         if u_mu.shape[1] > 1:
             prior_mu[:, 1:, :] = (
                 rho * u_samples[:, :-1, :]
             )
 
-        prior_logvar = self.input_prior_logvar.clamp(
+        stationary_logvar = self.input_prior_logvar.clamp(
             -8, 8
-        ).view(1, 1, -1).expand_as(u_logvar)
+        )
+
+        process_logvar = (
+            stationary_logvar
+            + torch.log1p(-rho.square())
+        )
+
+        prior_logvar = (
+            stationary_logvar
+            .view(1, 1, -1)
+            .expand_as(u_logvar)
+            .clone()
+        )
+
+        if u_mu.shape[1] > 1:
+            prior_logvar[:, 1:, :] = (
+                process_logvar.view(1, 1, -1)
+            )
 
         input_kl_per_step = self.gaussian_kl(
             u_mu,
@@ -439,15 +478,16 @@ class LFADS(nn.Module):
             prior_logvar,
         )
 
-        input_kl = (
+        input_kl_per_sequence = (
             input_kl_per_step * mask
-        ).sum() / mask.sum().clamp_min(1.0)
+        ).sum(dim=1)
 
-        total = (
-            reconstruction_loss
-            + g0_kl
-            + input_kl
-        )
+        # ELBO cost: sum over time, then average over sequences.
+        reconstruction_loss = reconstruction_per_sequence.mean()
+        g0_kl = g0_kl_per_sequence.mean()
+        input_kl = input_kl_per_sequence.mean()
+
+        total = reconstruction_loss + g0_kl + input_kl
 
         return {
             "total": total,
@@ -455,6 +495,7 @@ class LFADS(nn.Module):
             "g0_kl": g0_kl,
             "input_kl": input_kl,
         }
+
 
     @torch.no_grad()
     def encode(self, x):
@@ -477,9 +518,10 @@ class LFADS(nn.Module):
         # Use posterior means for deterministic projection.
         g = g0_mu
 
-        controller_state = x.new_zeros(
-            batch_size,
-            self.controller_dim,
+        controller_state = (
+            self.controller_initial
+            .unsqueeze(0)
+            .expand(batch_size, -1)
         )
         previous_factor = self.factor_readout(g)
 
