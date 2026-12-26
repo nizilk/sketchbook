@@ -26,7 +26,7 @@ CONFIG = {
     "gsm8k_dir": "/data0/wangleyan/workplace/data/gsm8k/main",
     "output_dir": "./dynamics_results",
 
-    # 轨迹采集
+    # 轨迹采集_训练数据
     "num_questions": 10,   # 使用 200 道题目
     "num_rollouts": 4,     # 每道题生成 10 条回答
     "generation_batch_size": 2, # 每次处理 1 道题
@@ -44,10 +44,8 @@ CONFIG = {
     "local_ridge": 1e-3,        # 局部线性拟合的正则化强度
     "max_fixed_point_distance": 3.0,    # 限制拟合出的固定点离真实数据有多远
 
-    # 数据划分 (动力学模型的训练和测试)
-    "test_ratio": 0.2,  # 测试集比例
-    "seed": 42,
 
+    "seed": 42,
 
     # 状态构造
     "delay": 1,     # 延迟状态=2, 表示每个动力学状态包含连续两个 Token 位置的状态
@@ -73,10 +71,11 @@ CONFIG = {
     # 其他的降维工具
     "reducer": "lfads",     # "lfads", "nlgssm"
     "reducer_dim": 8,
-    "reducer_epochs": 100,
+    "reducer_epochs": 50,
     "reducer_batch_size": 1,
     "reducer_lr": 1e-3,
 
+    "lfads_checkpoint": "./dynamics_results/lfads_models.pt",
 }
 
 
@@ -235,6 +234,7 @@ from reducers import (
     fit_layerwise_lfads,
     fit_layerwise_nlgssm,
     transform_layerwise_sequences,
+    save_layerwise_lfads,
 )
 
 # 从训练轨迹中选一批连续的 Hidden States，按layer重新组织，作为 LFADS 或 NLGSSM 的训练数据。
@@ -434,19 +434,18 @@ def main():
         tokenizer,
     )
 
-    # 4. 选择拟合用的轨迹
-    fit_records, remaining_records = (
-        select_reducer_fit_records(records)
-    )
-
-    _, test_seq = split_by_question(remaining_records)
-
-    # 5. 只提取拟合轨迹的 Hidden States
+    # 4. 只提取拟合轨迹的 Hidden States
     print("\nExtracting fit Hidden States...")
-    fit_hidden_records = extract_fit_hidden_states(
-        fit_records,
+    hidden_records = extract_fit_hidden_states(
+        records,
         model,
     )
+
+    # 5. Save training question information.
+    training_question_ids = sorted({
+        record["question_id"]
+        for record in records
+    })
 
     # 5.5. 释放 Qwen，给 Reducer 训练腾出显存
     print("\nReleasing Qwen model...")
@@ -458,87 +457,43 @@ def main():
     # 6. 拟合 LFADS 或 NLGSSM
     print("\nFitting reducer...")
     reducer_models = fit_advanced_reducer(
-        fit_hidden_records
+        hidden_records
     )
 
-    # 7. 转换已经提取过的拟合轨迹
-    print("\nTransforming fit trajectories...")
+    # 7. 保存所有 LFADS models.
+    metadata = {
+        "training_question_ids": training_question_ids,
+        "num_questions": len(training_question_ids),
+        "num_rollouts": CONFIG["num_rollouts"],
+        "num_trajectories": len(records),
+        "latent_dim": CONFIG["reducer_dim"],
+        "epochs": CONFIG["reducer_epochs"],
+        "batch_size": CONFIG["reducer_batch_size"],
+    }
 
-    latent_records = []
+    save_layerwise_lfads(
+        reducer_models,
+        CONFIG["lfads_checkpoint"],
+        metadata=metadata,
+    )
 
-    for item in tqdm(
-        fit_hidden_records,
-        desc="Transforming fit trajectories",
-    ):
+    # 8. 释放训练数据
+    del hidden_records
+    del reducer_models
+    del records
 
-        result = transform_one_record(
-            item["record"],
-            item["hidden"],
-            reducer_models,
-        )
-
-        latent_records.append(result)
-
-    # 8. 释放拟合阶段的 Hidden States
-    del fit_hidden_records
-
-    # 9. 重新加载 Qwen
-    print("\nReloading Qwen model...")
-    model, tokenizer = load_model(CONFIG["model_path"])
-    model.eval()
-
-    # 9. 剩余轨迹：提取一条，立即转换一条
-    print("\nExtracting and transforming remaining trajectories...")
-
-    for record in tqdm(
-        remaining_records,
-        desc="Remaining trajectories",
-    ):
-
-        hidden = extract_hidden_states(
-            record["sample_input"],
-            record["sample_output"],
-            model,
-        )
-
-        result = transform_one_record(
-            record,
-            hidden,
-            reducer_models,
-        )
-
-        latent_records.append(result)
-
-        del hidden
-        gc.collect()
-
-    # 10. 保存全部 Latent States
-    # import pickle
-
-    # output_path = os.path.join(
-    #     CONFIG["output_dir"],
-    #     "latent_records.pkl",
-    # )
-
-    # with open(output_path, "wb") as f:
-    #     pickle.dump(latent_records, f)
-
-    print("\n========== Final Check ==========")
-
-    print("Total trajectories:", len(latent_records))
-
-    if latent_records:
-        print(
-            "Latent shape:",
-            latent_records[0]["latent_states"].shape,
-        )
-
-    # print("Saved to:", output_path)
-
-    del model
+    gc.collect()
 
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
+
+    print("\n========== Training Complete ==========")
+    print("Model:", CONFIG["lfads_checkpoint"])
+    print("Questions:", metadata["num_questions"])
+    print("Trajectories:", metadata["num_trajectories"])
+    print("Layers:", 29)
+    print("Latent dimension:", CONFIG["reducer_dim"])
+
 
 
 if __name__ == "__main__":
