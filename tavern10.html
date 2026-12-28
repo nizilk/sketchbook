@@ -1044,7 +1044,6 @@ button {
 
 
 .book-cover,
-.book-intro,
 .book-content-page {
   position: absolute;
   inset: 0;
@@ -1059,9 +1058,9 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 55px;
   overflow: hidden;
-
+  --cover-inset: 25px;
+  --cover-outline: 5px;
   background: #e9dfca;
 
   /* 书脊和纸张内侧阴影 */
@@ -1074,10 +1073,10 @@ button {
 .book-cover::before {
   content: "";
   position: absolute;
-  inset: 25px;
+  inset: var(--cover-inset);
   border: 3px double #b9a17d;
   outline: 1px solid rgba(185, 161, 125, .35);
-  outline-offset: 5px;
+  outline-offset: var(--cover-outline);
   box-shadow:
     inset 0 0 12px rgba(100, 75, 45, .07),
     0 0 2px rgba(100, 75, 45, .12);
@@ -1085,15 +1084,15 @@ button {
 }
 
 .cover-frame {
-  position: relative;
+  position: absolute;
   z-index: 1;
+  inset: var(--cover-inset);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  transform: translateY(-20px);
-  width: 100%;
-  height: 100%;
+  box-sizing: border-box;
+  padding: 3px;
 }
 
 .cover-title {
@@ -1110,14 +1109,6 @@ button {
   letter-spacing: 5px;
 }
 
-.book-intro {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 25px 25px 55px;
-}
 
 .book-cover:not(.editing) .intro-image-button {
   cursor: default;
