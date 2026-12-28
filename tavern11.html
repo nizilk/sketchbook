@@ -1024,7 +1024,7 @@ button {
 .book-reader {
   position: relative;
   width: 500px;
-  height: 85vh;
+  height: 715px;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -1090,14 +1090,14 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   box-sizing: border-box;
   padding: 3px;
 }
 
 .cover-title {
-  width: 85%;
-  padding: 8px;
+  /* width: 85%; */
+  padding: 30px 0 0;
   border: 0;
   outline: 0;
   background: transparent;
@@ -1169,6 +1169,7 @@ button {
 /* 图片比例接近时，完整显示 */
 .intro-image-button.fit-image {
   overflow: visible;
+  align-items: flex-start;
 }
 .intro-image-button.fit-image .intro-image {
   width: 100%;
@@ -1201,7 +1202,7 @@ button {
 .book-content-page {
   display: flex;
   flex-direction: column;
-  padding: 48px 58px 55px;
+  padding: 50px 50px 59px;
 }
 
 .book-paper-content {
@@ -1218,10 +1219,11 @@ button {
   color: #493d30;
   font-family: "Noto Serif SC", "Songti SC", serif;
   font-size: 15px;
-  line-height: 2.05;
+  line-height: 2;
   letter-spacing: 1px;
   white-space: pre-wrap;
   overflow-wrap: break-word;
+  hanging-punctuation: allow-end;
 }
 
 .book-page-status {
@@ -1240,8 +1242,8 @@ button {
   position: absolute;
   z-index: 10;
   bottom: 0;
-  width: 120px;
-  height: 120px;
+  width: 60px;
+  height: 60px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1523,7 +1525,7 @@ button {
 ========================= -->
 
 <div class="book-overlay" id="bookOverlay" hidden>
-  <div class="book-reader">
+  <div class="book-reader" id="bookReader">
 
     
 <div class="book-page" id="bookPage">
@@ -2678,6 +2680,7 @@ init();
   let settingsMode = false;
 
   const overlay = $("bookOverlay");
+  const bookReader = $("bookReader");
   const cover = $("bookCover");
   const intro = cover;
   const contentPage = $("bookContentPage");
@@ -2977,6 +2980,7 @@ init();
       introImage.hidden = true;
       introImage.removeAttribute("src");
       introImageButton.classList.remove("has-image");
+      introImageButton.classList.remove("fit-image");
       return;
     }
 
@@ -2987,11 +2991,14 @@ init();
       const area = document.querySelector(".intro-image-area");
       const areaRatio = area.clientWidth / area.clientHeight;
 
-      const difference = Math.abs(imageRatio / areaRatio - 1);
+      const difference = Math.max(
+        -0.25,
+        Math.min(0.25, imageRatio / areaRatio - 1)
+      );
 
       introImageButton.classList.toggle(
         "fit-image",
-        difference <= 0.15
+        difference <= 0.25
       );
     };
 
@@ -3003,6 +3010,7 @@ init();
       introImage.hidden = true;
       introImage.removeAttribute("src");
       introImageButton.classList.remove("has-image");
+      introImageButton.classList.remove("fit-image");
       console.warn("读取扉页头图失败：", error);
     }
   }
@@ -3145,6 +3153,63 @@ init();
 
     return fits;
   }
+
+  // 判断字符是否属于中文字符或全角字符
+  function isCJKCharacter(char) {
+    return !!char &&
+      /[\u2E80-\u2FFF\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(char);
+  }
+
+  // 判断光标附近的文字
+  function shouldUseFullWidthSpace() {
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+
+    const left = Array.from(
+      textarea.value.slice(0, start)
+    ).pop() || "";
+
+    const right = Array.from(
+      textarea.value.slice(end)
+    )[0] || "";
+
+    return (
+      isCJKCharacter(left) ||
+      isCJKCharacter(right)
+    );
+  }
+
+  // 在光标位置插入文字
+  function insertAtCursor(text) {
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+
+    const candidate =
+      textarea.value.slice(0, start) +
+      text +
+      textarea.value.slice(end);
+
+    if (!fitsPage(candidate)) return;
+
+    textarea.setRangeText(text, start, end, "end");
+
+    textarea.dispatchEvent(
+      new Event("input", { bubbles: true })
+    );
+  }
+
+  textarea.addEventListener("keydown", event => {
+    if (event.key !== "Tab") return;
+    if (!editing || composing) return;
+
+    event.preventDefault();
+
+    const spaces = shouldUseFullWidthSpace()
+      ? "　　"
+      : "    ";
+
+    insertAtCursor(spaces);
+  });
 
   function getFittingText(inserted, before, after) {
     const chars = Array.from(inserted);
@@ -3295,11 +3360,28 @@ init();
     saveBook();
   });
 
+
   textarea.addEventListener("beforeinput", event => {
     if (!editing || composing) return;
     if (event.inputType.startsWith("delete")) return;
     if (event.inputType === "insertFromPaste") return;
     if (event.inputType === "insertFromDrop") return;
+
+    // 空格键：根据光标附近的文字决定空格类型
+    if (
+      event.inputType === "insertText" &&
+      event.data === " "
+    ) {
+      event.preventDefault();
+
+      const space = shouldUseFullWidthSpace()
+        ? "　"
+        : " ";
+
+      insertAtCursor(space);
+      return;
+    }
+
     if (typeof event.data !== "string") return;
 
     const start = textarea.selectionStart;
@@ -3310,9 +3392,11 @@ init();
       event.data +
       textarea.value.slice(end);
 
-    if (!fitsPage(candidate)) event.preventDefault();
+    if (!fitsPage(candidate)) {
+      event.preventDefault();
+    }
   });
-
+  
   textarea.addEventListener("paste", event => {
     if (!editing) return;
 
@@ -3404,13 +3488,18 @@ init();
   });
 
   overlay.addEventListener("click", event => {
-    if (event.target === overlay) closeBook();
-  });
+    if (event.target !== overlay) return;
 
-  document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && !overlay.hidden) {
-      closeBook();
-    }
+    const rect = bookReader.getBoundingClientRect();
+    const safe = 100;
+
+    const insideSafeArea =
+      event.clientX >= rect.left - safe &&
+      event.clientX <= rect.right + safe &&
+      event.clientY >= rect.top - safe &&
+      event.clientY <= rect.bottom + safe;
+
+    if (!insideSafeArea) closeBook();
   });
 
   loadBooks().catch(error => {
