@@ -953,6 +953,25 @@ button {
    2. 阅读器
 ========================= */
 
+
+/* 书本窗口 */
+.book-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  background: rgba(0, 0, 0, .82);
+}
+
+/* 确保隐藏状态有效 */
+.book-overlay[hidden] {
+  display: none !important;
+}
+
+
 .book-reader {
   position: relative;
   width: 650px;
@@ -968,24 +987,23 @@ button {
     inset 0 0 12px rgba(0,0,0,.8);
 }
 
+
+.book-reader {
+  position: relative;
+  width: 650px;
+  height: min(760px, 82vh);
+  min-height: 420px;
+  padding: 18px;
+  background: linear-gradient(90deg, #241a13, #60452e 3%, #35271d 7%, #241a13);
+  box-shadow: 0 25px 80px rgba(0,0,0,.75);
+}
+
 .book-page {
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
   background: #e9dfca;
-  box-shadow:
-    inset 0 0 22px rgba(90,65,40,.16),
-    2px 2px 8px rgba(0,0,0,.25);
-}
-
-.book-page::before {
-  content: "";
-  position: absolute;
-  inset: 18px;
-  z-index: 5;
-  border: 1px solid rgba(125,96,62,.22);
-  pointer-events: none;
 }
 
 .book-cover,
@@ -995,13 +1013,7 @@ button {
   inset: 0;
   overflow: hidden;
   color: #493d30;
-  background:
-    repeating-linear-gradient(
-      0deg,
-      rgba(120,94,60,.025) 0 1px,
-      transparent 1px 4px
-    ),
-    #e9dfca;
+  background: #e9dfca;
 }
 
 .book-cover {
@@ -1009,27 +1021,14 @@ button {
   align-items: center;
   justify-content: center;
   padding: 55px;
-  background:
-    radial-gradient(ellipse at center, #f2e8d3 0%, #e2d3b7 100%);
 }
 
 .cover-frame {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 100%;
   height: 100%;
-  border: 3px double rgba(126,91,53,.55);
-  outline: 1px solid rgba(126,91,53,.3);
-  outline-offset: 8px;
-}
-
-.cover-small-title {
-  margin-bottom: 38px;
-  color: #9a805d;
-  font: 11px Georgia, serif;
-  letter-spacing: 5px;
 }
 
 .cover-title {
@@ -1046,47 +1045,28 @@ button {
   letter-spacing: 5px;
 }
 
-.cover-title:not([readonly]) {
-  border-bottom: 1px solid #a58a67;
-}
-
-.cover-bottom-line {
-  width: 55px;
-  height: 1px;
-  margin-top: 38px;
-  background: #a58a67;
-}
-
 .book-intro {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 48px 58px 40px;
-}
-
-.intro-heading {
-  flex: 0 0 auto;
-  margin-bottom: 22px;
-  color: #8b7252;
-  font-family: "Noto Serif SC", "Songti SC", serif;
-  font-size: 21px;
-  letter-spacing: 8px;
+  justify-content: center;
+  gap: 24px;
+  padding: 42px 58px;
 }
 
 .intro-image {
-  flex: 0 0 auto;
-  width: 420px;
-  height: 220px;
-  margin-bottom: 22px;
-  object-fit: cover;
-  border: 5px solid #f4ead7;
-  box-shadow: 0 3px 12px rgba(70,48,25,.2);
+  flex: 0 1 auto;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 300px;
+  object-fit: contain;
 }
 
 #bookIntroText {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   width: 100%;
-  min-height: 0;
+  max-height: 260px;
   resize: none;
   border: 0;
   outline: 0;
@@ -1096,44 +1076,22 @@ button {
   font-size: 15px;
   line-height: 2.1;
   letter-spacing: 1px;
+  text-align: center;
   white-space: pre-wrap;
   overflow: hidden;
-}
-
-#bookIntroText:not([readonly]) {
-  outline: 1px dashed rgba(125,96,62,.35);
-}
-
-.intro-page-number {
-  flex: 0 0 auto;
-  padding-top: 12px;
-  color: #9b8464;
-  font: 10px Georgia, serif;
-  letter-spacing: 3px;
 }
 
 .book-content-page {
   display: flex;
   flex-direction: column;
-  padding: 48px 58px 40px;
-}
-
-.book-paper-header {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: space-between;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(125,96,62,.3);
-  color: #8c7658;
-  font: 10px Georgia, serif;
-  letter-spacing: 2px;
+  padding: 48px 58px 55px;
 }
 
 .book-paper-content {
   flex: 1 1 auto;
   width: 100%;
   min-height: 0;
-  margin: 22px 0 16px;
+  margin: 0;
   padding: 0;
   resize: none;
   overflow: hidden;
@@ -1149,18 +1107,6 @@ button {
   overflow-wrap: break-word;
 }
 
-.book-paper-footer {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: space-between;
-  padding-top: 10px;
-  border-top: 1px solid rgba(125,96,62,.25);
-  color: #9b8464;
-  font: 10px Georgia, serif;
-  letter-spacing: 2px;
-}
-
-/* 点击书页左右下角翻页 */
 .book-corner {
   position: absolute;
   z-index: 10;
@@ -1180,23 +1126,13 @@ button {
   clip-path: polygon(100% 0, 0 100%, 100% 100%);
 }
 
-.book-corner-left:hover {
-  background: linear-gradient(45deg, rgba(120,85,48,.22), transparent 70%);
-}
-
-.book-corner-right:hover {
-  background: linear-gradient(135deg, rgba(120,85,48,.22), transparent 70%);
-}
-
 .book-page-status {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -30px;
-  color: #c4b49a;
-  font-size: 11px;
-  text-align: center;
-  letter-spacing: 2px;
+  right: 28px;
+  bottom: 20px;
+  z-index: 11;
+  color: #8c7658;
+  font: 12px Georgia, serif;
 }
 
 .book-reader-tools {
@@ -1227,16 +1163,17 @@ button {
   background: #60452e;
 }
 
-#bookDeletePage { color: #d8a49a; }
+#bookDeletePage {
+  color: #d8a49a;
+}
+
 #bookConfirmEdit {
   background: #735537;
   color: #fff0d6;
 }
 
-
 #bookChooseImage {
   flex: 0 0 auto;
-  margin-bottom: 18px;
   padding: 6px 14px;
   border: 1px solid rgba(125,96,62,.4);
   background: transparent;
@@ -1244,9 +1181,6 @@ button {
   cursor: pointer;
 }
 
-#bookChooseImage:hover {
-  background: rgba(125,96,62,.1);
-}
 
 
 </style>
@@ -1342,46 +1276,47 @@ button {
 <div class="book-overlay" id="bookOverlay" hidden>
   <div class="book-reader">
 
-    <div class="book-page" id="bookPage">
+    
+<div class="book-page" id="bookPage">
 
-      <section class="book-cover" id="bookCover">
-        <div class="cover-frame">
-          <div class="cover-small-title">COLLECTION</div>
-          <input id="bookTitleInput" class="cover-title" value="" readonly>
-          <div class="cover-bottom-line"></div>
-        </div>
-      </section>
-
-      <section class="book-intro" id="bookIntro" hidden>
-        <div class="intro-heading">序</div>
-        <img id="bookIntroImage" class="intro-image" hidden>
-        <button id="bookChooseImage" type="button" hidden>选择头图</button>
-        <textarea id="bookIntroText" readonly spellcheck="false"></textarea>
-        <div class="intro-page-number">— 扉页 —</div>
-      </section>
-
-      <section class="book-content-page" id="bookContentPage" hidden>
-        <div class="book-paper-header">
-          <span id="bookRunningTitle"></span>
-          <span id="bookPageNumber"></span>
-        </div>
-
-        <textarea
-          class="book-paper-content"
-          id="bookPageText"
-          spellcheck="false"
-          readonly
-        ></textarea>
-
-        <div class="book-paper-footer">
-          <span>✦</span>
-          <span id="bookFooterPage"></span>
-        </div>
-      </section>
-
-      <div class="book-corner book-corner-left" id="bookPrevPage" title="上一页"></div>
-      <div class="book-corner book-corner-right" id="bookNextPage" title="下一页"></div>
+  <section class="book-cover" id="bookCover">
+    <div class="cover-frame">
+      <input
+        id="bookTitleInput"
+        class="cover-title"
+        value=""
+        readonly
+      >
     </div>
+  </section>
+
+  <section class="book-intro" id="bookIntro" hidden>
+    <img id="bookIntroImage" class="intro-image" hidden>
+    <button id="bookChooseImage" type="button" hidden>
+      选择头图
+    </button>
+    <textarea
+      id="bookIntroText"
+      readonly
+      spellcheck="false"
+    ></textarea>
+  </section>
+
+  <section class="book-content-page" id="bookContentPage" hidden>
+    <textarea
+      class="book-paper-content"
+      id="bookPageText"
+      spellcheck="false"
+      readonly
+    ></textarea>
+  </section>
+
+  <div class="book-corner book-corner-left" id="bookPrevPage" title="上一页"></div>
+  <div class="book-corner book-corner-right" id="bookNextPage" title="下一页"></div>
+
+  <div class="book-page-status" id="bookPageStatus"></div>
+</div>
+
 
     <div class="book-page-status" id="bookPageStatus"></div>
 
@@ -2488,9 +2423,6 @@ init();
   const chooseImageButton = $("bookChooseImage");
 
   const textarea = $("bookPageText");
-  const runningTitle = $("bookRunningTitle");
-  const pageNumber = $("bookPageNumber");
-  const footerPage = $("bookFooterPage");
   const pageStatus = $("bookPageStatus");
 
   const prevButton = $("bookPrevPage");
@@ -2599,16 +2531,7 @@ init();
     editButton.hidden = editing;
     confirmButton.hidden = !editing;
 
-    pageStatus.textContent =
-      currentPage === -2 ? "封面" :
-      currentPage === -1 ? "扉页" :
-      `${currentPage + 1} / ${book.pages.length}`;
-
-    pageNumber.textContent =
-      String(currentPage + 1).padStart(2, "0");
-
-    footerPage.textContent =
-      String(currentPage + 1);
+    pageStatus.textContent = currentPage >= 0 ? String(currentPage + 1) : "";
   }
 
   async function renderPage() {
@@ -2620,7 +2543,6 @@ init();
     contentPage.hidden = currentPage < 0;
 
     titleInput.value = book.title;
-    runningTitle.textContent = book.title;
 
     titleInput.readOnly = !editing || currentPage !== -2;
     introText.value = book.intro;
