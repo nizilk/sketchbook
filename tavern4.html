@@ -977,25 +977,11 @@ button {
   width: 650px;
   height: min(760px, 82vh);
   min-height: 420px;
-  padding: 18px;
-  border: 1px solid #71563a;
-  border-radius: 4px;
-  background:
-    linear-gradient(90deg, #241a13, #60452e 3%, #35271d 7%, #241a13);
-  box-shadow:
-    0 25px 80px rgba(0,0,0,.75),
-    inset 0 0 12px rgba(0,0,0,.8);
-}
-
-
-.book-reader {
-  position: relative;
-  width: 650px;
-  height: min(760px, 82vh);
-  min-height: 420px;
-  padding: 18px;
-  background: linear-gradient(90deg, #241a13, #60452e 3%, #35271d 7%, #241a13);
-  box-shadow: 0 25px 80px rgba(0,0,0,.75);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .book-page {
@@ -1005,6 +991,8 @@ button {
   overflow: hidden;
   background: #e9dfca;
 }
+
+
 
 .book-cover,
 .book-intro,
@@ -1049,24 +1037,25 @@ button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 24px;
-  padding: 42px 58px;
+  justify-content: flex-start;
+  padding: 45px 58px 55px;
 }
 
 .intro-image {
+  display: block;
   flex: 0 1 auto;
   width: auto;
   height: auto;
-  max-width: 100%;
-  max-height: 300px;
+  max-width: 90%;
+  max-height: 320px;
+  margin: 0 auto 28px;
   object-fit: contain;
 }
 
 #bookIntroText {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   width: 100%;
-  max-height: 260px;
+  min-height: 0;
   resize: none;
   border: 0;
   outline: 0;
@@ -1107,6 +1096,19 @@ button {
   overflow-wrap: break-word;
 }
 
+.book-page-status {
+  position: absolute;
+  right: 0;
+  bottom: 18px;
+  left: 0;
+  z-index: 11;
+  color: #8c7658;
+  font: 12px Georgia, serif;
+  text-align: center;
+}
+
+
+
 .book-corner {
   position: absolute;
   z-index: 10;
@@ -1126,14 +1128,6 @@ button {
   clip-path: polygon(100% 0, 0 100%, 100% 100%);
 }
 
-.book-page-status {
-  position: absolute;
-  right: 28px;
-  bottom: 20px;
-  z-index: 11;
-  color: #8c7658;
-  font: 12px Georgia, serif;
-}
 
 .book-reader-tools {
   position: absolute;
@@ -1151,16 +1145,18 @@ button {
   width: 38px;
   height: 34px;
   padding: 0;
-  border: 1px solid rgba(220,190,145,.35);
-  border-radius: 2px;
-  background: #3b2b20;
+  border: none;
+  background: transparent;
+  /* border: 1px solid rgba(220,190,145,.35); */
+  /* border-radius: 2px; */
+  /* background: #3b2b20; */
   color: #e5d3b6;
   font-size: 17px;
   cursor: pointer;
 }
 
 .book-reader-tools button:hover {
-  background: #60452e;
+  color: #60452e;
 }
 
 #bookDeletePage {
@@ -1182,6 +1178,22 @@ button {
 }
 
 
+
+.book-add-button {
+  width: 125px;
+  min-height: 36px;
+  padding: 6px;
+  border: 1px dashed #75634f;
+  background: transparent;
+  color: #b9a58b;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.book-add-button:hover {
+  color: #e5d3b6;
+  border-color: #b99a70;
+}
 
 </style>
 
@@ -1206,7 +1218,14 @@ button {
      书架
 ========================= -->
 <div class="bookcase">
-  <div class="bookshelf">
+  <div class="bookshelf" id="bookshelf">
+  <button
+    class="book-add-button"
+    id="bookAddBook"
+    type="button"
+  >＋</button>
+</div>
+  <!-- <div class="bookshelf">
     <button class="book-spine b1" data-book="0">
       雨夜渡口志异
     </button>
@@ -1226,7 +1245,7 @@ button {
     <button class="book-spine b5" data-book="4">
       雾夜行舟录
     </button>
-  </div>
+  </div> -->
 </div>
 
 
@@ -1317,8 +1336,6 @@ button {
   <div class="book-page-status" id="bookPageStatus"></div>
 </div>
 
-
-    <div class="book-page-status" id="bookPageStatus"></div>
 
     <div class="book-reader-tools">
       <button id="bookDeletePage" type="button" title="删除空白页" hidden>×</button>
@@ -2398,18 +2415,15 @@ init();
 (() => {
   "use strict";
 
-  const DATA_PATH = "devils-tavern/books/books.json";
-  const IMAGE_DIR = "devils-tavern/books/images";
-
-  const DEFAULT_BOOKS = [
-    "雨夜渡口志异",
-    "第七号当铺残卷",
-    "失眠者观察手记",
-    "旧日回声集",
-    "雾夜行舟录"
-  ];
+  const BOOKS_DIR = "devils-tavern/books";
+  const BOOK_DATA_DIR = `${BOOKS_DIR}/book-data`;
+  const IMAGE_DIR = `${BOOKS_DIR}/images`;
+  const INDEX_PATH = `${BOOKS_DIR}/index.json`;
 
   const $ = id => document.getElementById(id);
+
+  const bookshelf = $("bookshelf");
+  const addBookButton = $("bookAddBook");
 
   const overlay = $("bookOverlay");
   const cover = $("bookCover");
@@ -2424,80 +2438,188 @@ init();
 
   const textarea = $("bookPageText");
   const pageStatus = $("bookPageStatus");
-
   const prevButton = $("bookPrevPage");
   const nextButton = $("bookNextPage");
-  const addButton = $("bookAddPage");
-  const deleteButton = $("bookDeletePage");
+  const addPageButton = $("bookAddPage");
+  const deletePageButton = $("bookDeletePage");
   const editButton = $("bookEditPage");
   const confirmButton = $("bookConfirmEdit");
 
-  let books = [];
-  let currentBook = -1;
+  let bookIds = [];
+  let books = new Map();
+  let currentBookId = null;
   let currentPage = -2;
   let editing = false;
   let composing = false;
 
-  function makeBook(title) {
+  function makeId(prefix) {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+
+  function makeBook(id, title = "") {
     return {
+      id,
       title,
-      intro: "",
-      introImage: "",
-      pages: [""]
+      intro: {
+        text: "",
+        image: ""
+      },
+      pages: [
+        {
+          id: makeId("page"),
+          text: ""
+        }
+      ]
     };
   }
 
+  function getBookPath(id) {
+    return `${BOOK_DATA_DIR}/${id}.json`;
+  }
+
+  function getCurrentBook() {
+    return books.get(currentBookId);
+  }
+
+  async function saveIndex() {
+    if (!window.electronAPI) return;
+
+    await window.electronAPI.writeDataFile(
+      INDEX_PATH,
+      JSON.stringify({ bookIds }, null, 2)
+    );
+  }
+
+  async function saveBook(id = currentBookId) {
+    if (!window.electronAPI || !id) return;
+
+    const book = books.get(id);
+    if (!book) return;
+
+    await window.electronAPI.writeDataFile(
+      getBookPath(id),
+      JSON.stringify(book, null, 2)
+    );
+  }
 
   async function loadBooks() {
-    books = DEFAULT_BOOKS.map(title => makeBook(title));
-
     if (!window.electronAPI) {
+      console.warn("书架需要在 Electron 程序中运行。");
       return;
     }
 
+    await window.electronAPI.createDataDirectory("devils-tavern");
+    await window.electronAPI.createDataDirectory(BOOKS_DIR);
+    await window.electronAPI.createDataDirectory(BOOK_DATA_DIR);
+    await window.electronAPI.createDataDirectory(IMAGE_DIR);
+
     try {
-      await window.electronAPI.createDataDirectory(
-        "devils-tavern"
-      );
+      const raw = await window.electronAPI.readDataFile(INDEX_PATH);
+      const data = JSON.parse(raw || "{}");
 
-      await window.electronAPI.createDataDirectory(
-        "devils-tavern/books"
-      );
-
-      await window.electronAPI.createDataDirectory(
-        "devils-tavern/books/images"
-      );
-
-      await saveBooks();
-
-      console.log("书架初始化完成。");
-    } catch (error) {
-      console.error("书架初始化失败：", error);
+      bookIds = Array.isArray(data.bookIds)
+        ? data.bookIds
+        : [];
+    } catch {
+      bookIds = [];
+      await saveIndex();
     }
+
+    books.clear();
+
+    for (const id of bookIds) {
+      try {
+        const raw = await window.electronAPI.readDataFile(
+          getBookPath(id)
+        );
+
+        const book = JSON.parse(raw);
+
+        if (
+          !book ||
+          book.id !== id ||
+          !Array.isArray(book.pages)
+        ) {
+          throw new Error(`书本数据格式错误：${id}`);
+        }
+
+        book.intro ??= { text: "", image: "" };
+        book.intro.text ??= "";
+        book.intro.image ??= "";
+
+        books.set(id, book);
+      } catch (error) {
+        console.error("读取书本失败：", id, error);
+      }
+    }
+
+    // 删除索引中不存在的书本记录。
+    bookIds = bookIds.filter(id => books.has(id));
+
+    await saveIndex();
+    renderBookshelf();
   }
 
-  async function saveBooks() {
-    const data = {
-      books: Object.fromEntries(
-        books.map((book, index) => [String(index), book])
-      )
-    };
+  function renderBookshelf() {
+    bookshelf.querySelectorAll(".book-spine").forEach(
+      button => button.remove()
+    );
 
-    const json = JSON.stringify(data, null, 2);
+    bookIds.forEach((id, index) => {
+      const book = books.get(id);
+      if (!book) return;
 
-    if (window.electronAPI) {
-      await window.electronAPI.createDataDirectory(
-        "devils-tavern/books"
-      );
-      await window.electronAPI.writeDataFile(DATA_PATH, json);
+      const button = document.createElement("button");
+
+      button.type = "button";
+      button.className = `book-spine b${index % 5 + 1}`;
+      button.dataset.bookId = id;
+      button.textContent = book.title || "未命名";
+
+      if (id === currentBookId) {
+        button.classList.add("selected");
+      }
+
+      bookshelf.insertBefore(button, addBookButton);
+    });
+  }
+
+  async function createBook() {
+    const id = makeId("book");
+    const book = makeBook(id, "");
+
+    books.set(id, book);
+    bookIds.push(id);
+
+    try {
+      await saveBook(id);
+      await saveIndex();
+
+      renderBookshelf();
+      openBook(id);
+
+      // 新书打开后，直接进入封面编辑状态。
+      editing = true;
+      await renderPage();
+      titleInput.focus();
+      titleInput.select();
+
+    } catch (error) {
+      books.delete(id);
+      bookIds = bookIds.filter(item => item !== id);
+
+      console.error("创建书本失败：", error);
+      alert("创建书本失败。");
     }
   }
 
   async function showIntroImage() {
-    const path = books[currentBook]?.introImage;
+    const book = getCurrentBook();
+    const path = book?.intro?.image;
 
     if (!path || !window.electronAPI?.readDataURL) {
       introImage.hidden = true;
+      introImage.removeAttribute("src");
       return;
     }
 
@@ -2506,12 +2628,13 @@ init();
       introImage.hidden = false;
     } catch (error) {
       introImage.hidden = true;
+      introImage.removeAttribute("src");
       console.warn("读取扉页头图失败：", error);
     }
   }
 
   function updateButtons() {
-    const book = books[currentBook];
+    const book = getCurrentBook();
     if (!book) return;
 
     const lastPage = book.pages.length - 1;
@@ -2522,20 +2645,25 @@ init();
     nextButton.style.pointerEvents =
       currentPage >= lastPage ? "none" : "auto";
 
-    deleteButton.hidden =
+    deletePageButton.hidden =
       currentPage < 0 ||
       book.pages.length <= 1 ||
-      book.pages[currentPage] !== "";
+      book.pages[currentPage]?.text !== "";
 
-    addButton.hidden = currentPage < 0;
+    addPageButton.hidden = currentPage < 0;
     editButton.hidden = editing;
     confirmButton.hidden = !editing;
 
-    pageStatus.textContent = currentPage >= 0 ? String(currentPage + 1) : "";
+    pageStatus.textContent =
+      currentPage === -1
+        ? "扉页"
+        : currentPage >= 0
+          ? `${currentPage + 1}/${book.pages.length}`
+          : "";
   }
 
   async function renderPage() {
-    const book = books[currentBook];
+    const book = getCurrentBook();
     if (!book) return;
 
     cover.hidden = currentPage !== -2;
@@ -2543,9 +2671,9 @@ init();
     contentPage.hidden = currentPage < 0;
 
     titleInput.value = book.title;
-
     titleInput.readOnly = !editing || currentPage !== -2;
-    introText.value = book.intro;
+
+    introText.value = book.intro.text;
     introText.readOnly = !editing || currentPage !== -1;
 
     if (currentPage === -1) {
@@ -2554,59 +2682,58 @@ init();
     }
 
     if (currentPage >= 0) {
-      textarea.value = book.pages[currentPage] ?? "";
+      textarea.value = book.pages[currentPage]?.text ?? "";
       textarea.readOnly = !editing;
     }
 
     updateButtons();
   }
 
-  function openBook(index) {
-    currentBook = index;
+  function openBook(id) {
+    if (!books.has(id)) return;
+
+    currentBookId = id;
     currentPage = -2;
     editing = false;
     composing = false;
 
     renderPage();
     overlay.hidden = false;
-
-    document.querySelectorAll(".book-spine").forEach(spine => {
-      spine.classList.toggle(
-        "selected",
-        Number(spine.dataset.book) === index
-      );
-    });
+    renderBookshelf();
   }
 
-  function closeBook() {
-    if (editing) saveCurrent();
+  async function closeBook() {
+    if (editing) {
+      await saveCurrent();
+    }
 
     editing = false;
     overlay.hidden = true;
-    currentBook = -1;
+    currentBookId = null;
     currentPage = -2;
 
-    document.querySelectorAll(".book-spine").forEach(spine => {
-      spine.classList.remove("selected");
-    });
+    renderBookshelf();
   }
 
-  function saveCurrent() {
-    const book = books[currentBook];
+  async function saveCurrent() {
+    const book = getCurrentBook();
     if (!book) return;
 
     if (currentPage === -2) {
       book.title = titleInput.value.trim() || "未命名";
     } else if (currentPage === -1) {
-      book.intro = introText.value;
-    } else {
-      book.pages[currentPage] = textarea.value;
+      book.intro.text = introText.value;
+    } else if (currentPage >= 0) {
+      book.pages[currentPage].text = textarea.value;
     }
 
-    saveBooks().catch(error => {
+    try {
+      await saveBook();
+      renderBookshelf();
+    } catch (error) {
       console.error("保存书本失败：", error);
       alert("保存失败。请检查酒馆数据目录。");
-    });
+    }
   }
 
   function fitsPage(value) {
@@ -2672,6 +2799,7 @@ init();
 
     const fitting = getFittingText(value, "", "");
     textarea.value = fitting;
+
     textarea.setSelectionRange(
       Math.min(start, fitting.length),
       Math.min(end, fitting.length)
@@ -2681,6 +2809,7 @@ init();
   function startEdit() {
     editing = true;
     renderPage();
+
     chooseImageButton.hidden = currentPage !== -1;
 
     if (currentPage === -2) {
@@ -2692,70 +2821,97 @@ init();
     }
   }
 
-  function finishEdit() {
-    saveCurrent();
+  async function finishEdit() {
+    await saveCurrent();
     editing = false;
-    renderPage();
+    await renderPage();
   }
 
-  document.querySelectorAll(".book-spine").forEach(spine => {
-    spine.addEventListener("click", () => {
-      openBook(Number(spine.dataset.book));
-    });
+  addBookButton.addEventListener("click", createBook);
+
+  bookshelf.addEventListener("click", event => {
+    const button = event.target.closest(".book-spine");
+    if (!button) return;
+
+    openBook(button.dataset.bookId);
   });
 
-  prevButton.addEventListener("click", () => {
-    if (currentBook < 0 || currentPage <= -2) return;
+  prevButton.addEventListener("click", async () => {
+    if (!currentBookId || currentPage <= -2) return;
 
-    if (editing) finishEdit();
+    if (editing) await finishEdit();
 
     currentPage--;
-    renderPage();
+    await renderPage();
   });
 
-  nextButton.addEventListener("click", () => {
-    if (currentBook < 0) return;
+  nextButton.addEventListener("click", async () => {
+    const book = getCurrentBook();
+    if (!book || currentPage >= book.pages.length - 1) return;
 
-    const lastPage = books[currentBook].pages.length - 1;
-    if (currentPage >= lastPage) return;
-
-    if (editing) finishEdit();
+    if (editing) await finishEdit();
 
     currentPage++;
-    renderPage();
+    await renderPage();
   });
 
-  addButton.addEventListener("click", () => {
-    if (currentBook < 0 || currentPage < 0) return;
+  addPageButton.addEventListener("click", async () => {
+    const book = getCurrentBook();
+    if (!book || currentPage < 0) return;
 
-    if (editing) finishEdit();
+    if (editing) await finishEdit();
 
-    const book = books[currentBook];
     const insertAt = currentPage + 1;
 
-    book.pages.splice(insertAt, 0, "");
+    book.pages.splice(insertAt, 0, {
+      id: makeId("page"),
+      text: ""
+    });
+
     currentPage = insertAt;
 
-    saveBooks();
-    renderPage();
+    await saveBook();
+    await renderPage();
   });
 
-  deleteButton.addEventListener("click", () => {
-    const book = books[currentBook];
+  deletePageButton.addEventListener("click", async () => {
+    const book = getCurrentBook();
+
     if (!book || currentPage < 0) return;
     if (book.pages.length <= 1) return;
-    if (book.pages[currentPage] !== "") return;
+    if (book.pages[currentPage]?.text !== "") return;
 
     book.pages.splice(currentPage, 1);
     currentPage = Math.min(currentPage, book.pages.length - 1);
 
     editing = false;
-    saveBooks();
-    renderPage();
+
+    await saveBook();
+    await renderPage();
   });
 
   editButton.addEventListener("click", startEdit);
   confirmButton.addEventListener("click", finishEdit);
+
+  titleInput.addEventListener("input", () => {
+    if (!editing || currentPage !== -2) return;
+
+    const book = getCurrentBook();
+    if (!book) return;
+
+    book.title = titleInput.value.trim() || "未命名";
+    renderBookshelf();
+  });
+
+  introText.addEventListener("input", () => {
+    if (!editing || currentPage !== -1) return;
+
+    const book = getCurrentBook();
+    if (!book) return;
+
+    book.intro.text = introText.value;
+    saveBook();
+  });
 
   textarea.addEventListener("beforeinput", event => {
     if (!editing || composing) return;
@@ -2824,6 +2980,7 @@ init();
 
   introImageInput.addEventListener("change", async () => {
     const file = introImageInput.files?.[0];
+
     if (!file || !file.type.startsWith("image/")) return;
 
     const extension = ({
@@ -2843,13 +3000,18 @@ init();
       return;
     }
 
+    const book = getCurrentBook();
+    if (!book) return;
+
     const path =
-      `${IMAGE_DIR}/book-${currentBook}-intro.${extension}`;
+      `${IMAGE_DIR}/${currentBookId}-intro.${extension}`;
 
     try {
       await window.electronAPI.writeDataBinary(path, file);
-      books[currentBook].introImage = path;
-      await saveBooks();
+
+      book.intro.image = path;
+
+      await saveBook();
       await showIntroImage();
     } catch (error) {
       console.error("保存头图失败：", error);
@@ -2857,19 +3019,6 @@ init();
     }
 
     introImageInput.value = "";
-  });
-
-  titleInput.addEventListener("input", () => {
-    if (editing && currentPage === -2) {
-      runningTitle.textContent = titleInput.value;
-    }
-  });
-
-  introText.addEventListener("input", () => {
-    if (editing && currentPage === -1) {
-      books[currentBook].intro = introText.value;
-      saveBooks();
-    }
   });
 
   overlay.addEventListener("click", event => {
@@ -2882,8 +3031,8 @@ init();
     }
   });
 
-  loadBooks().then(() => {
-    console.log("书架数据已加载");
+  loadBooks().catch(error => {
+    console.error("书架初始化失败：", error);
   });
 })();
 
