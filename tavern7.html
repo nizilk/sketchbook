@@ -889,9 +889,9 @@ button {
 }
 
 .book-shelf-row {
-  display: flex;
-  flex: 0 0 135px;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: repeat(5, 36px);
+  align-items: end;
   justify-content: center;
   gap: 7px;
   width: 100%;
@@ -1157,25 +1157,69 @@ button {
 }
 
 
-
 .book-corner {
   position: absolute;
   z-index: 10;
   bottom: 0;
-  width: 95px;
-  height: 95px;
+  width: 120px;
+  height: 120px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
   cursor: pointer;
+  transition: opacity .2s ease;
+}
+
+.book-corner:hover {
+  opacity: 1;
 }
 
 .book-corner-left {
   left: 0;
-  clip-path: polygon(0 0, 0 100%, 100% 100%);
 }
 
 .book-corner-right {
   right: 0;
-  clip-path: polygon(100% 0, 0 100%, 100% 100%);
 }
+
+.book-corner svg {
+  position: absolute;
+  bottom: -9px;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+  transition: transform .3s ease;
+}
+
+.book-corner-left svg {
+  left: 0;
+  transform-origin: bottom left;
+}
+
+.book-corner-right svg {
+  right: 0;
+  transform-origin: bottom right;
+}
+
+/* 左侧：从左下向右上掀起 */
+.book-corner-left:hover svg {
+  transform: translate(5px, -5px) rotate(-9deg);
+}
+
+/* 右侧：从右下向左上掀起 */
+.book-corner-right:hover svg {
+  transform: translate(-5px, -5px) rotate(9deg);
+}
+
+.corner-paper {
+  fill: #c9b99e;
+}
+
+.corner-shadow {
+  fill: rgba(45, 35, 22, .13);
+}
+
 
 
 .book-reader-tools {
@@ -1222,7 +1266,6 @@ button {
 
 
 #bookConfirmEdit {
-  background: #735537;
   color: #fff0d6;
 }
 
@@ -1241,14 +1284,21 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin: 0 0 8px auto;
+  width: 35px;
+  height: 35px;
+  margin: 0;
   padding: 4px;
   border: 0;
   background: transparent;
-  color: #9e9384;
+  opacity: 0;
   cursor: pointer;
+  transition: opacity .2s, color .2s;
+}
+
+/* 鼠标移到书架时显示 */
+.bookcase:hover .bookcase-settings,
+.bookcase-settings:focus-visible {
+  opacity: 1;
 }
 
 .bookcase-settings:hover,
@@ -1257,8 +1307,8 @@ button {
 }
 
 .bookcase-settings svg {
-  width: 19px;
-  height: 19px;
+  width: 25px;
+  height: 25px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
@@ -1286,9 +1336,10 @@ button {
   justify-content: center;
   width: 17px;
   height: 17px;
-  border: 1px solid rgba(255,255,255,.3);
+  border: none;
+  /* border: 1px solid rgba(255,255,255,.3); */
   border-radius: 50%;
-  background: #382923;
+  background: transparent;
   color: #f0b0a5;
   font: 13px Arial, sans-serif;
   line-height: 1;
@@ -1296,7 +1347,7 @@ button {
 }
 
 .book-delete-button:hover {
-  background: #8b3935;
+  /* background: #8b3935; */
   color: #fff;
 }
 
@@ -1332,7 +1383,7 @@ button {
     aria-label="书架设置"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/>
+      <path d="M14.4 9.1a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/>
       <path d="m19.4 13.5 1.1.9-1.5 2.6-1.4-.5a7.8 7.8 0 0 1-1.5.9l-.3 1.5h-3l-.3-1.5a7.8 7.8 0 0 1-1.5-.9l-1.4.5-1.5-2.6 1.1-.9a7 7 0 0 1 0-1.8l-1.1-.9 1.5-2.6 1.4.5a7.8 7.8 0 0 1 1.5-.9l.3-1.5h3l.3 1.5a7.8 7.8 0 0 1 1.5.9l1.4-.5 1.5 2.6-1.1.9a7 7 0 0 1 0 1.8Z"/>
     </svg>
   </button>
@@ -1430,8 +1481,20 @@ button {
     ></textarea>
   </section>
 
-  <div class="book-corner book-corner-left" id="bookPrevPage" title="上一页"></div>
-  <div class="book-corner book-corner-right" id="bookNextPage" title="下一页"></div>
+<button class="book-corner book-corner-left" id="bookPrevPage" type="button" aria-label="上一页">
+<svg viewBox="0 0 40 40" aria-hidden="true">
+  <path class="corner-paper"
+        d="M35 15 L0 8 Q0 35 28 40 Z"/>
+</svg>
+</button>
+
+<button class="book-corner book-corner-right" id="bookNextPage" type="button" aria-label="下一页">
+<!-- 右下角 -->
+<svg viewBox="0 0 40 40" aria-hidden="true">
+  <path class="corner-paper"
+        d="M5 15 L40 8 Q40 35 12 40 Z"/>
+</svg>
+</button>
 
   <div class="book-page-status" id="bookPageStatus"></div>
 </div>
@@ -2847,11 +2910,8 @@ init();
 
     const lastPage = book.pages.length - 1;
 
-    prevButton.style.pointerEvents =
-      currentPage <= -2 ? "none" : "auto";
-
-    nextButton.style.pointerEvents =
-      currentPage >= lastPage ? "none" : "auto";
+    prevButton.hidden = currentPage <= -2;
+    nextButton.hidden = currentPage >= lastPage;
 
     deletePageButton.hidden =
       currentPage < 0 ||
@@ -3063,16 +3123,6 @@ init();
     settingsButton.classList.toggle("active", settingsMode);
 
     renderBookshelf();
-  });
-
-
-
-  button.addEventListener("click", event => {
-    if (settingsMode) return;
-
-    if (event.target.closest(".book-delete-button")) return;
-
-    openBook(id);
   });
 
 
