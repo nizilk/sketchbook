@@ -1119,12 +1119,12 @@ button {
   padding: 25px 25px 55px;
 }
 
-.book-intro:not(.editing) .intro-image-button {
+.book-cover:not(.editing) .intro-image-button {
   cursor: default;
   pointer-events: none;
 }
 
-.book-intro.editing .intro-image-button {
+.book-cover.editing .intro-image-button {
   cursor: pointer;
 }
 
@@ -1540,7 +1540,15 @@ button {
 <section class="book-cover" id="bookCover">
   <div class="cover-frame">
 
-    <img id="bookIntroImage" class="intro-image" hidden>
+    <div class="intro-image-area">
+      <button
+        id="bookIntroImageButton"
+        class="intro-image-button"
+        type="button"
+      >
+        <img id="bookIntroImage" class="intro-image" hidden>
+      </button>
+    </div>
 
     <input
       id="bookTitleInput"
@@ -1548,10 +1556,6 @@ button {
       value=""
       readonly
     >
-
-    <button id="bookChooseImage" type="button" hidden>
-      选择头图
-    </button>
 
     <textarea
       id="bookIntroText"
@@ -2684,6 +2688,7 @@ init();
 
   const overlay = $("bookOverlay");
   const cover = $("bookCover");
+  const intro = cover;
   const contentPage = $("bookContentPage");
 
   const titleInput = $("bookTitleInput");
