@@ -1124,17 +1124,14 @@ button {
   flex: 0 0 360px;
   width: 100%;
   height: 360px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: hidden;
 }
 
 /* 头图按钮 */
 .intro-image-button {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: flex-start;
   width: 100%;
   height: 100%;
   padding: 0;
@@ -1159,38 +1156,30 @@ button {
   display: none;
 }
 
+
+/* 图片比例接近时，完整显示 */
 .intro-image {
   display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* 图片比例接近时，完整显示 */
-.intro-image-button.fit-image {
-  overflow: visible;
-  align-items: flex-start;
-}
-.intro-image-button.fit-image .intro-image {
-  width: 100%;
   height: auto;
-  max-height: 110%;
-  object-fit: contain;
+  min-height: 75%;
+  max-height: 125%;
+  object-fit: cover;
+  object-position: center center;
 }
 
 /* 文本固定区域 */
 #bookIntroText {
-  flex: 0 0 220px;
-  width: 100%;
-  height: 220px;
-  margin-top: 28px;
+  width: auto;
+  height: auto;
+  margin: 20px 5px 0;
   padding: 0;
   resize: none;
   border: 0;
   outline: 0;
   background: transparent;
   color: #493d30;
-  font-family: "ZhaoHuaTypewriter", "Songti SC", serif;
+  font-family: "YouChaSanZi", "Songti SC", serif;
   font-size: 18px;
   line-height: 2.1;
   letter-spacing: 1px;
@@ -2980,27 +2969,9 @@ init();
       introImage.hidden = true;
       introImage.removeAttribute("src");
       introImageButton.classList.remove("has-image");
-      introImageButton.classList.remove("fit-image");
       return;
     }
 
-    introImage.onload = () => {
-      const imageRatio =
-        introImage.naturalWidth / introImage.naturalHeight;
-
-      const area = document.querySelector(".intro-image-area");
-      const areaRatio = area.clientWidth / area.clientHeight;
-
-      const difference = Math.max(
-        -0.25,
-        Math.min(0.25, imageRatio / areaRatio - 1)
-      );
-
-      introImageButton.classList.toggle(
-        "fit-image",
-        difference <= 0.25
-      );
-    };
 
     try {
       introImage.src = await window.electronAPI.readDataURL(path);
@@ -3010,7 +2981,6 @@ init();
       introImage.hidden = true;
       introImage.removeAttribute("src");
       introImageButton.classList.remove("has-image");
-      introImageButton.classList.remove("fit-image");
       console.warn("读取扉页头图失败：", error);
     }
   }
@@ -3469,15 +3439,19 @@ init();
     const book = getCurrentBook();
     if (!book) return;
 
-    const path =
-      `${IMAGE_DIR}/${currentBookId}-intro.${extension}`;
+    const oldPath = book.intro.image;
+    const path = `${IMAGE_DIR}/${currentBookId}-intro.${extension}`;
 
     try {
       await window.electronAPI.writeDataBinary(path, file);
 
       book.intro.image = path;
-
       await saveBook();
+
+      if (oldPath && oldPath !== path) {
+        await window.electronAPI.deleteDataFile(oldPath);
+      }
+
       await showIntroImage();
     } catch (error) {
       console.error("保存头图失败：", error);
