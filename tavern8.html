@@ -1023,14 +1023,14 @@ button {
 
 .book-reader {
   position: relative;
-  width: 650px;
-  height: min(760px, 82vh);
-  min-height: 420px;
+  width: 500px;
+  height: 85vh;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  transform: translateY(-20px);
 }
 
 .book-page {
@@ -1054,16 +1054,44 @@ button {
 }
 
 .book-cover {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 55px;
+  overflow: hidden;
+
+  background: #e9dfca;
+
+  /* 书脊和纸张内侧阴影 */
+  box-shadow:
+    inset 12px 0 18px rgba(75, 54, 32, .13),
+    inset 2px 0 4px rgba(75, 54, 32, .12);
+}
+
+/* 内层双线边框 */
+.book-cover::before {
+  content: "";
+  position: absolute;
+  inset: 25px;
+  border: 3px double #b9a17d;
+  outline: 1px solid rgba(185, 161, 125, .35);
+  outline-offset: 5px;
+  box-shadow:
+    inset 0 0 12px rgba(100, 75, 45, .07),
+    0 0 2px rgba(100, 75, 45, .12);
+  pointer-events: none;
 }
 
 .cover-frame {
+  position: relative;
+  z-index: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  transform: translateY(-20px);
   width: 100%;
   height: 100%;
 }
@@ -1076,42 +1104,102 @@ button {
   background: transparent;
   color: #59432e;
   font-family: "ZhaoHuaTypewriter", "Songti SC", serif;
-  font-size: 29px;
+  font-size: 32px;
   line-height: 1.6;
   text-align: center;
   letter-spacing: 5px;
 }
 
 .book-intro {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  padding: 45px 58px 55px;
+  padding: 25px 25px 55px;
+}
+
+.book-intro:not(.editing) .intro-image-button {
+  cursor: default;
+  pointer-events: none;
+}
+
+.book-intro.editing .intro-image-button {
+  cursor: pointer;
+}
+
+/* 头图固定区域 */
+.intro-image-area {
+  flex: 0 0 360px;
+  width: 100%;
+  height: 360px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* 头图按钮 */
+.intro-image-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 1px dashed #b9a98e;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.intro-image-button::before {
+  content: "+";
+  color: #a99576;
+  font-size: 32px;
+  font-weight: 300;
+}
+
+.intro-image-button.has-image {
+  border-color: transparent;
+}
+
+.intro-image-button.has-image::before {
+  display: none;
 }
 
 .intro-image {
   display: block;
-  flex: 0 1 auto;
-  width: auto;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 图片比例接近时，完整显示 */
+.intro-image-button.fit-image {
+  overflow: visible;
+}
+.intro-image-button.fit-image .intro-image {
+  width: 100%;
   height: auto;
-  max-width: 90%;
-  max-height: 320px;
-  margin: 0 auto 28px;
+  max-height: 110%;
   object-fit: contain;
 }
 
+/* 文本固定区域 */
 #bookIntroText {
-  flex: 1 1 auto;
+  flex: 0 0 220px;
   width: 100%;
-  min-height: 0;
+  height: 220px;
+  margin-top: 28px;
+  padding: 0;
   resize: none;
   border: 0;
   outline: 0;
   background: transparent;
   color: #493d30;
-  font-family: "Noto Serif SC", "Songti SC", serif;
-  font-size: 15px;
+  font-family: "ZhaoHuaTypewriter", "Songti SC", serif;
+  font-size: 18px;
   line-height: 2.1;
   letter-spacing: 1px;
   text-align: center;
@@ -1225,7 +1313,7 @@ button {
 .book-reader-tools {
   position: absolute;
   right: -8px;
-  bottom: -62px;
+  bottom: -40px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1449,28 +1537,30 @@ button {
     
 <div class="book-page" id="bookPage">
 
-  <section class="book-cover" id="bookCover">
-    <div class="cover-frame">
-      <input
-        id="bookTitleInput"
-        class="cover-title"
-        value=""
-        readonly
-      >
-    </div>
-  </section>
+<section class="book-cover" id="bookCover">
+  <div class="cover-frame">
 
-  <section class="book-intro" id="bookIntro" hidden>
     <img id="bookIntroImage" class="intro-image" hidden>
+
+    <input
+      id="bookTitleInput"
+      class="cover-title"
+      value=""
+      readonly
+    >
+
     <button id="bookChooseImage" type="button" hidden>
       选择头图
     </button>
+
     <textarea
       id="bookIntroText"
       readonly
       spellcheck="false"
     ></textarea>
-  </section>
+
+  </div>
+</section>
 
   <section class="book-content-page" id="bookContentPage" hidden>
     <textarea
@@ -2594,14 +2684,13 @@ init();
 
   const overlay = $("bookOverlay");
   const cover = $("bookCover");
-  const intro = $("bookIntro");
   const contentPage = $("bookContentPage");
 
   const titleInput = $("bookTitleInput");
   const introText = $("bookIntroText");
   const introImage = $("bookIntroImage");
   const introImageInput = $("bookIntroImageInput");
-  const chooseImageButton = $("bookChooseImage");
+  const introImageButton = $("bookIntroImageButton");
 
   const textarea = $("bookPageText");
   const pageStatus = $("bookPageStatus");
@@ -2615,7 +2704,7 @@ init();
   let bookIds = [];
   let books = new Map();
   let currentBookId = null;
-  let currentPage = -2;
+  let currentPage = -1;
   let editing = false;
   let composing = false;
 
@@ -2856,7 +2945,7 @@ init();
 
       if (wasOpen) {
         currentBookId = null;
-        currentPage = -2;
+        currentPage = -1;
         editing = false;
         overlay.hidden = true;
       }
@@ -2891,15 +2980,33 @@ init();
     if (!path || !window.electronAPI?.readDataURL) {
       introImage.hidden = true;
       introImage.removeAttribute("src");
+      introImageButton.classList.remove("has-image");
       return;
     }
+
+    introImage.onload = () => {
+      const imageRatio =
+        introImage.naturalWidth / introImage.naturalHeight;
+
+      const area = document.querySelector(".intro-image-area");
+      const areaRatio = area.clientWidth / area.clientHeight;
+
+      const difference = Math.abs(imageRatio / areaRatio - 1);
+
+      introImageButton.classList.toggle(
+        "fit-image",
+        difference <= 0.15
+      );
+    };
 
     try {
       introImage.src = await window.electronAPI.readDataURL(path);
       introImage.hidden = false;
+      introImageButton.classList.add("has-image");
     } catch (error) {
       introImage.hidden = true;
       introImage.removeAttribute("src");
+      introImageButton.classList.remove("has-image");
       console.warn("读取扉页头图失败：", error);
     }
   }
@@ -2910,32 +3017,31 @@ init();
 
     const lastPage = book.pages.length - 1;
 
-    prevButton.hidden = currentPage <= -2;
+    prevButton.hidden = currentPage <= -1;
     nextButton.hidden = currentPage >= lastPage;
 
     deletePageButton.hidden =
+      !editing ||
       currentPage < 0 ||
       book.pages.length <= 1 ||
       book.pages[currentPage]?.text !== "";
 
-    addPageButton.hidden = currentPage < 0;
+    addPageButton.hidden = !editing || currentPage < 0;
     editButton.hidden = editing;
     confirmButton.hidden = !editing;
 
     pageStatus.textContent =
-      currentPage === -1
-        ? "扉页"
-        : currentPage >= 0
-          ? `${currentPage + 1}/${book.pages.length}`
-          : "";
+      currentPage >= 0
+        ? `${currentPage + 1}/${book.pages.length}`
+        : "";
   }
 
   async function renderPage() {
     const book = getCurrentBook();
     if (!book) return;
 
-    cover.hidden = currentPage !== -2;
-    intro.hidden = currentPage !== -1;
+    cover.hidden = currentPage !== -1;
+    intro.classList.toggle("editing", editing && currentPage === -1);
     contentPage.hidden = currentPage < 0;
 
     titleInput.value = book.title;
@@ -2943,7 +3049,7 @@ init();
 
     titleInput.toggleAttribute(
       "readonly",
-      !(editing && currentPage === -2)
+      !(editing && currentPage === -1)
     );
 
     introText.toggleAttribute(
@@ -2953,7 +3059,7 @@ init();
 
     if (currentPage === -1) {
       await showIntroImage();
-      chooseImageButton.hidden = !editing;
+      introImageButton.disabled = !editing;
     }
 
     if (currentPage >= 0) {
@@ -2968,7 +3074,7 @@ init();
     if (!books.has(id)) return;
 
     currentBookId = id;
-    currentPage = -2;
+    currentPage = -1;
     editing = false;
     composing = false;
 
@@ -2985,7 +3091,7 @@ init();
     editing = false;
     overlay.hidden = true;
     currentBookId = null;
-    currentPage = -2;
+    currentPage = -1;
 
     renderBookshelf();
   }
@@ -2994,9 +3100,8 @@ init();
     const book = getCurrentBook();
     if (!book) return;
 
-    if (currentPage === -2) {
-      book.title = titleInput.value.trim() || "未命名";
-    } else if (currentPage === -1) {
+    if (currentPage === -1) {
+      book.title = titleInput.value.trim();
       book.intro.text = introText.value;
     } else if (currentPage >= 0) {
       book.pages[currentPage].text = textarea.value;
@@ -3087,13 +3192,10 @@ init();
 
     await renderPage();
 
-    chooseImageButton.hidden = currentPage !== -1;
 
-    if (currentPage === -2) {
+    if (currentPage === -1) {
       titleInput.removeAttribute("readonly");
       titleInput.focus();
-      titleInput.select();
-    } else if (currentPage === -1) {
       introText.removeAttribute("readonly");
       introText.focus();
     } else {
@@ -3127,10 +3229,7 @@ init();
 
 
   prevButton.addEventListener("click", async () => {
-    if (!currentBookId || currentPage <= -2) return;
-
-    if (editing) await finishEdit();
-
+    if (!currentBookId || currentPage <= -1) return;
     currentPage--;
     await renderPage();
   });
@@ -3138,9 +3237,6 @@ init();
   nextButton.addEventListener("click", async () => {
     const book = getCurrentBook();
     if (!book || currentPage >= book.pages.length - 1) return;
-
-    if (editing) await finishEdit();
-
     currentPage++;
     await renderPage();
   });
@@ -3184,7 +3280,7 @@ init();
   confirmButton.addEventListener("click", finishEdit);
 
   titleInput.addEventListener("input", () => {
-    if (!editing || currentPage !== -2) return;
+    if (!editing || currentPage !== -1) return;
 
     const book = getCurrentBook();
     if (!book) return;
@@ -3262,7 +3358,7 @@ init();
     saveCurrent();
   });
 
-  chooseImageButton.addEventListener("click", () => {
+  introImageButton.addEventListener("click", () => {
     if (editing && currentPage === -1) {
       introImageInput.click();
     }
