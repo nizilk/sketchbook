@@ -1,0 +1,2867 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>恶魔酒馆</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+
+<style>
+
+
+:root {
+  --tavern-wall: #12100e;
+  --board-bg: #1c1a18;
+  --board-border: #332c25;
+  --paper-color: #292521;
+  --paper-alt: #25221e;
+  --ink-main: #e8e0d5;
+  --ink-sub: #9e9384;
+  --ink-faint: #6b6257;
+  --chalk-line: rgba(232,224,213,.14);
+  --amber-glow: #d4a36a;
+  --title-color: #C6B99F;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  min-height: 100vh;
+  padding: 36px 16px 80px;
+  background-color: var(--tavern-wall);
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(212,163,106,.1), transparent 60%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.01) 0 2px, transparent 2px 18px);
+  color: var(--ink-main);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+button, input, textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.physical-board {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  background: var(--board-bg);
+  border: 6px solid #28211b;
+  border-radius: 4px;
+  box-shadow:
+    0 20px 50px rgba(0,0,0,.75),
+    inset 0 0 40px rgba(0,0,0,.5);
+  position: relative;
+  padding: 28px 36px 40px;
+}
+
+.nail {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #e0b982, #5c4326);
+  box-shadow: 0 2px 4px rgba(0,0,0,.8);
+}
+
+.nail.tl { top: 10px; left: 10px; }
+.nail.tr { top: 10px; right: 10px; }
+.nail.bl { bottom: 10px; left: 10px; }
+.nail.br { bottom: 10px; right: 10px; }
+
+
+.board-header {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding-bottom: 20px;
+  margin-bottom: 24px;
+  border-bottom: 2px dashed var(--chalk-line);
+}
+
+.title-sign-frame {
+  display: block;
+  width: min(800px, 100%);
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.header-actions {
+  position: absolute;
+  right: 10px;
+  bottom: 0px;
+  
+  width: auto;
+  transform: rotate(-8deg);
+}
+
+
+
+
+.new-post-button {
+  position: relative;
+  padding: 15px 10px 12px;
+
+  background:
+    linear-gradient(135deg, #f3dfbd, #dfc39b);
+
+  color: #65472f;
+  border: 1px solid #b99a70;
+  border-radius: 3px;
+
+  box-shadow:
+    2px 4px 7px #0005,
+    inset 0 1px 2px #fff8;
+
+  font-family: "ShanHaiXiaRiYanHuo", "Songti SC", "SimSun", serif;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 2px;
+
+  cursor: pointer;
+  transition: .2s ease;
+}
+
+.new-post-button::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 50%;
+
+  width: 8px;
+  height: 8px;
+
+  transform: translateX(-50%);
+  border-radius: 50%;
+
+  background: radial-gradient(
+    circle at 35% 30%,
+    #f8e6c4,
+    #98734a 65%,
+    #62452d
+  );
+
+  box-shadow: 0 1px 3px #0007;
+}
+
+.new-post-button:hover {
+  background: linear-gradient(135deg, #f8e8cd, #e9cfaa);
+  color: #49301e;
+  box-shadow: 2px 5px 9px #0006;
+}
+
+
+
+
+.tieba-floors {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.floor-row {
+  display: flex;
+  align-items: stretch;
+  /* border-bottom: 1px dashed rgba(255,255,255,.07); */
+  padding-bottom: 0px;
+  gap: 18px;
+}
+
+/* .floor-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+} */
+
+.floor-author {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-top: 6px;
+}
+
+.author-avatar {
+  width: 58px;
+  height: 58px;
+  background: #161412;
+  border: 1px solid rgba(255,255,255,.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(0,0,0,.4);
+  margin-bottom: 8px;
+  color: var(--ink-sub);
+  font-family: serif;
+  font-size: 20px;
+}
+
+
+.author-avatar .cocktail-glass-svg {
+  display: block;
+  width: 40px;
+  height: 56px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+
+.author-drink-name {
+  font-size: 12px;
+  color: var(--ink-sub);
+  margin-bottom: 4px;
+  max-width: 110px;
+  overflow-wrap: anywhere;
+}
+
+.level-badge {
+  font-size: 10px;
+  color: var(--ink-sub);
+  background: rgba(255,255,255,.05);
+  border: 1px solid rgba(255,255,255,.08);
+  padding: 2px 6px;
+  border-radius: 2px;
+}
+
+.torn-paper-wrapper {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  filter: drop-shadow(0 5px 10px rgba(0,0,0,.45));
+}
+
+.washi-tape {
+  position: absolute;
+  top: -8px;
+  left: 24px;
+  width: 64px;
+  height: 16px;
+  background: rgba(212,163,106,.22);
+  border-left: 1px dotted rgba(255,255,255,.2);
+  border-right: 1px dotted rgba(255,255,255,.2);
+  transform: rotate(-2deg);
+  z-index: 2;
+}
+
+.torn-paper {
+  background: var(--paper-color);
+  padding: 18px 20px 22px;
+  position: relative;
+  background-image:
+    linear-gradient(135deg,var(--board-bg) 5px,transparent 0),
+    linear-gradient(225deg,var(--board-bg) 5px,transparent 0),
+    linear-gradient(45deg,var(--board-bg) 5px,transparent 0),
+    linear-gradient(315deg,var(--board-bg) 5px,transparent 0);
+  background-position: top left,top left,bottom left,bottom left;
+  background-size: 10px 10px;
+  background-repeat: repeat-x;
+}
+
+.paper-title {
+  color: var(--title-color);
+  font-family: "Arial", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  margin: 15px 15px 15px;
+  overflow-wrap: anywhere;
+}
+
+.paper-text,
+.editor-content {
+  font-size: 15px;
+  font-family: "Arial", "SimSun", serif;
+  line-height: 1.8;
+  color: var(--ink-main);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 15px 15px 15px;
+}
+
+.paper-text {
+  margin-bottom: 14px;
+}
+
+.editor-content img,
+.paper-text img {
+  max-width: 100%;
+  max-height: 500px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.editor-content p,
+.paper-text p {
+  margin: 0 0 8px;
+}
+
+.paper-text a {
+  color: var(--amber-glow);
+}
+
+.paper-text blockquote {
+  border-left: 2px solid var(--amber-glow);
+  padding-left: 12px;
+  color: var(--ink-sub);
+}
+
+.paper-text.is-collapsed {
+  position: relative;
+  max-height: 270px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    black 0%,
+    black 85%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    black 0%,
+    black 85%,
+    transparent 100%
+  );
+}
+
+.polaroid-clip {
+  display: inline-block;
+  background: #1f1c19;
+  padding: 6px 6px 14px;
+  border: 1px solid rgba(255,255,255,.08);
+  box-shadow: 0 3px 8px rgba(0,0,0,.4);
+  margin-bottom: 12px;
+  max-width: 100%;
+}
+
+.polaroid-clip img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+}
+
+.tieba-tail {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  border-top: 1px dotted rgba(255,255,255,.06);
+  padding-top: 8px;
+}
+
+.floor-num {
+  color: var(--ink-sub);
+  font-weight: 600;
+}
+
+.post-actions {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+
+.post-action {
+  background: transparent;
+  color: var(--ink-faint);
+  font-size: 11px;
+  padding: 2px;
+  border: none;
+  outline: none;
+}
+
+.post-action:hover {
+  color: var(--amber-glow);
+}
+
+.floor-row:hover .post-actions {
+  opacity: 1;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--ink-faint);
+  font-size: 13px;
+}
+
+/* 编辑器 */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0,0,0,.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+
+
+.modal-header {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  border: 0;
+  padding: 0;
+  margin-bottom: 10px;
+  align-items: center;
+}
+
+.modal-header h2 {
+  font-size: 17px;
+  font-weight: normal;
+  color: var(--amber-glow);
+}
+
+
+
+.form-field {
+  margin-bottom: 17px;
+}
+
+.form-field label {
+  display: block;
+  color: var(--ink-sub);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.form-field input,
+.form-field select {
+  width: 100%;
+  background: #171412;
+  color: var(--ink-main);
+  border: 1px solid rgba(255,255,255,.12);
+  padding: 10px 12px;
+  outline: none;
+}
+
+.form-field input:focus,
+.form-field select:focus {
+  border-color: var(--amber-glow);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+.editor-hint {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.save-button {
+  background: #735537;
+  color: #fff0d6;
+  padding: 9px 22px;
+  border: 1px solid rgba(212,163,106,.4);
+  font-size: 13px;
+}
+
+.save-button:hover {
+  background: #8a6742;
+}
+
+/* .cancel-button {
+  background: #332b23;
+  color: var(--ink-sub);
+  padding: 9px 18px;
+  font-size: 13px;
+} */
+
+.view-modal {
+  max-width: 700px;
+}
+
+.view-content {
+  max-height: 65vh;
+  overflow-y: auto;
+}
+
+.view-content img {
+  max-width: 100%;
+}
+
+
+
+
+
+
+/* ==============================
+   深色编辑窗口
+============================== */
+
+.editor-modal {
+  position: relative;
+  width: 100%;
+  max-width: 680px;
+  height: min(680px, 85vh);
+  display: flex;
+  flex-direction: column;
+  padding: 28px 32px;
+  background: #24211e;
+  border: 0;
+  border-radius: 2px;
+  box-shadow: 0 20px 70px rgba(0,0,0,.7);
+  color: var(--ink-main);
+}
+
+
+
+.close-button {
+  background: transparent;
+  color: var(--ink-faint);
+  font-size: 25px;
+  border: 0;
+}
+
+.close-button:hover {
+  color: var(--amber-glow);
+}
+
+/* 标题输入 */
+
+.editor-title-field {
+  margin-bottom: 12px;
+}
+
+.editor-title-field input {
+  width: 100%;
+  padding: 5px 0 12px;
+  color: var(--title-color);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(255,255,255,.08);
+  outline: none;
+  font-size: 18px;
+  font-weight: 500;
+  font-family: "Arial", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+}
+
+.editor-title-field input:focus {
+  border-bottom-color: rgba(212,163,106,.35);
+}
+
+/* 发布者 */
+
+.editor-author-field {
+  margin-bottom: 12px;
+}
+
+.editor-author-field input {
+  width: 100%;
+  padding: 4px 0;
+  color: var(--ink-sub);
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 12px;
+}
+
+/* 正文 */
+
+.editor-body-field {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+}
+
+.editor-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.editor-toolbar button {
+  min-width: 26px;
+  padding: 5px;
+  color: var(--ink-sub);
+  background: transparent;
+  border: 0;
+  font-size: 13px;
+}
+
+.editor-toolbar button:hover {
+  color: var(--amber-glow);
+}
+
+.editor-toolbar button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}
+
+.editor-content {
+  flex: 1;
+  min-height: 150px;
+  max-height: none;
+  overflow-y: auto;
+  padding: 4px 0;
+  color: var(--ink-main);
+  background: transparent;
+  border: 0;
+  outline: none;
+  font-size: 15px;
+  line-height: 1.9;
+}
+
+.editor-content:focus {
+  border: 0;
+  outline: none;
+}
+
+/* 来源 */
+
+.editor-source-field {
+  margin-bottom: 12px;
+}
+
+.editor-source-field input {
+  width: 100%;
+  padding: 8px 0;
+  color: var(--ink-sub);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid rgba(255,255,255,.08);
+  outline: none;
+  font-size: 12px;
+  text-align: right;
+}
+
+/* 底部操作 */
+
+.editor-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+
+
+/* 隐藏滚动条，但保留滚动功能 */
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+*::-webkit-scrollbar {
+  display: none !important;
+}
+
+
+
+
+
+/* =========================
+   帖子折叠
+========================= */
+
+.paper-text.is-collapsed {
+  max-height: 270px;
+  overflow: hidden;
+}
+
+.post-expand-button {
+  display: block;
+  margin: 10px auto 14px;
+  padding: 5px 16px;
+
+  border: none;
+  border-radius: 16px;
+
+  background: transparent;
+  color: var(--amber-glow);
+
+  font-size: 12px;
+  line-height: 1.5;
+
+  cursor: pointer;
+  transition:
+    color .2s ease,
+    background .2s ease;
+}
+
+.post-expand-button:hover {
+  color: #f0c58e;
+  /* background: #edf1f5; */
+}
+
+.post-expand-button:active {
+  /* background: #e3eaf0; */
+}
+
+
+
+
+/* =========================
+   分页
+========================= */
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 30px;
+}
+
+.pagination button {
+  min-width: 30px;
+  padding: 6px 10px;
+  border: 1px solid var(--board-border);
+  background: #25211d;
+  color: var(--ink-sub);
+  font-size: 12px;
+}
+
+.pagination button:hover {
+  color: var(--amber-glow);
+  border-color: var(--amber-glow);
+}
+
+.pagination button.active {
+  color: var(--amber-glow);
+  border-color: var(--amber-glow);
+}
+
+.pagination button:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+.pagination-info {
+  color: var(--ink-faint);
+  font-size: 11px;
+  margin: 0 5px;
+}
+
+
+
+/* 跳转最后一层 */
+.jump-to-last {
+  position: fixed;
+  right: 30px;
+  bottom: 30px;
+  z-index: 100;
+
+  width: 43px;
+  height: 43px;
+
+  border: 1px solid #76665380;
+  border-radius: 50%;
+
+  background: #352e27cc;
+  color: #c0ad94;
+
+  font-size: 18px;
+  font-weight: 400;
+
+  cursor: pointer;
+  box-shadow: 0 2px 5px #0002;
+
+  opacity: 0.65;
+  transition: all .2s ease;
+}
+
+.jump-to-last:hover {
+  opacity: 1;
+  background: #494034;
+  color: #e1c9a5;
+}
+
+
+
+/* 返回首页 */
+.back-home{
+  position:fixed;
+  top:20px;
+  right:20px;
+  z-index:100;
+  width:32px;
+  height:32px;
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:8px;
+  color:#9A8F86;
+  text-decoration:none;
+  font-size:18px;
+  line-height:1;
+}
+
+</style>
+
+
+
+
+
+<!-- =========================
+     私人书架 CSS
+========================= -->
+<style>
+
+/* 书架与公告板横向排列 */
+.board-layout {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 55px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* 左侧书架 */
+.bookcase {
+  flex: 0 0 150px;
+  width: 150px;
+  margin-top: 30px;
+}
+
+.bookshelf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 12px 8px 10px;
+
+  border-bottom: 9px solid #44382c;
+  background: rgba(0,0,0,.04);
+  box-shadow: 0 7px 12px rgba(0,0,0,.15);
+}
+
+/* 书脊 */
+.book-spine {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 125px;
+  height: 42px;
+  padding: 5px 12px;
+
+  border: 0;
+  border-radius: 3px;
+  color: #eee5d6;
+
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 13px;
+  letter-spacing: 3px;
+
+  writing-mode: horizontal-tb;
+  cursor: pointer;
+
+  box-shadow:
+    inset 2px 0 3px rgba(255,255,255,.15),
+    inset -3px 0 6px rgba(0,0,0,.35),
+    2px 2px 4px rgba(0,0,0,.2);
+
+  transition: transform .2s, filter .2s;
+}
+
+.book-spine::before,
+.book-spine::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  width: 1px;
+  background: rgba(255,255,255,.25);
+}
+
+.book-spine::before { left: 6px; }
+.book-spine::after { right: 6px; }
+
+.book-spine:hover {
+  transform: translateX(5px);
+  filter: brightness(1.15);
+}
+
+.book-spine.selected {
+  transform: translateX(8px);
+  filter: brightness(1.2);
+}
+
+.book-spine.b1 { background: #4a5d52; }
+.book-spine.b2 { background: #3b444b; }
+.book-spine.b3 { background: #8c7b6b; }
+.book-spine.b4 { background: #5e3a3a; }
+.book-spine.b5 { background: #2f2d2b; }
+
+
+
+/* =========================
+   2. 阅读器
+========================= */
+
+.book-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 35px 24px 85px;
+  background: rgba(0,0,0,.82);
+}
+
+.book-overlay[hidden] {
+  display: none !important;
+}
+
+.book-reader {
+  position: relative;
+  width: 650px;
+  height: min(760px, 82vh);
+  min-height: 420px;
+
+  padding: 18px;
+  border: 1px solid #71563a;
+  border-radius: 4px;
+
+  background:
+    linear-gradient(
+      90deg,
+      #241a13 0%,
+      #60452e 3%,
+      #35271d 7%,
+      #241a13 100%
+    );
+
+  box-shadow:
+    0 25px 80px rgba(0,0,0,.75),
+    inset 0 0 12px rgba(0,0,0,.8);
+}
+
+/* 纸张 */
+.book-page {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+
+  border-radius: 2px 5px 5px 2px;
+
+  background:
+    linear-gradient(
+      90deg,
+      rgba(75,52,32,.18),
+      transparent 7%,
+      transparent 96%,
+      rgba(75,52,32,.1)
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(120,94,60,.025) 0,
+      rgba(120,94,60,.025) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    #e8dcc2;
+
+  box-shadow:
+    inset 5px 0 12px rgba(75,52,32,.16),
+    inset -2px 0 5px rgba(75,52,32,.12),
+    2px 2px 8px rgba(0,0,0,.25);
+}
+
+.book-page::before {
+  content: "";
+  position: absolute;
+  inset: 18px;
+  z-index: 2;
+  border: 1px solid rgba(125,96,62,.25);
+  pointer-events: none;
+}
+
+.book-page::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 30px;
+  width: 1px;
+  background: rgba(150,105,70,.18);
+  pointer-events: none;
+}
+
+/* 页面正文 */
+.book-paper {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+
+  display: flex;
+  flex-direction: column;
+
+  padding: 48px 52px 42px 58px;
+  color: #493d30;
+}
+
+.book-paper-header {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(125,96,62,.3);
+
+  color: #8c7658;
+  font-family: Georgia, serif;
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+
+.book-paper-content {
+  display: block;
+  flex: 1 1 0;
+
+  width: 100%;
+  height: 0;
+  min-height: 0;
+  margin: 22px 0 16px;
+  padding: 0;
+
+  resize: none;
+  overflow: hidden;
+
+  border: 0;
+  outline: 0;
+  background: transparent;
+
+  color: #493d30;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 2.05;
+  letter-spacing: 1px;
+
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.book-paper-content[readonly] {
+  cursor: default;
+}
+
+.book-paper-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+
+  padding-top: 10px;
+  border-top: 1px solid rgba(125,96,62,.25);
+
+  color: #9b8464;
+  font-family: Georgia, serif;
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+
+/* 翻页按钮 */
+.book-page-navigation {
+  position: absolute;
+  z-index: 10;
+  top: 50%;
+  left: 28px;
+  right: 28px;
+
+  display: flex;
+  justify-content: space-between;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.book-page-navigation button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 34px;
+  height: 48px;
+  padding: 0;
+
+  border: 0;
+  background: rgba(60,43,28,.12);
+  color: #e8d6b9;
+  font-size: 24px;
+
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.book-page-navigation button:hover:not(:disabled) {
+  background: rgba(60,43,28,.35);
+}
+
+.book-page-navigation button:disabled {
+  opacity: .2;
+  cursor: default;
+}
+
+/* 页码 */
+.book-page-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -30px;
+
+  color: #c4b49a;
+  font-size: 11px;
+  text-align: center;
+  letter-spacing: 2px;
+}
+
+/* 外部操作按钮 */
+.book-reader-tools {
+  position: absolute;
+  right: -8px;
+  bottom: -62px;
+
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.book-reader-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 38px;
+  height: 34px;
+  padding: 0;
+
+  border: 1px solid rgba(220,190,145,.35);
+  border-radius: 2px;
+
+  background: #3b2b20;
+  color: #e5d3b6;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.book-reader-tools button:hover {
+  background: #60452e;
+}
+
+.book-reader-tools button:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+#bookDeletePage {
+  color: #d8a49a;
+}
+
+#bookConfirmEdit {
+  background: #735537;
+  color: #fff0d6;
+}
+
+</style>
+
+
+
+
+
+</head>
+
+<body>
+
+<a
+  class="back-home"
+  href="../index.html"
+  title="返回首页"
+  aria-label="返回首页"
+>⌂</a>
+
+
+<div class="board-layout">
+<!-- =========================
+     书架
+========================= -->
+<div class="bookcase">
+  <div class="bookshelf">
+    <button class="book-spine b1" data-book="0">
+      雨夜渡口志异
+    </button>
+
+    <button class="book-spine b2" data-book="1">
+      第七号当铺残卷
+    </button>
+
+    <button class="book-spine b3" data-book="2">
+      失眠者观察手记
+    </button>
+
+    <button class="book-spine b4" data-book="3">
+      旧日回声集
+    </button>
+
+    <button class="book-spine b5" data-book="4">
+      雾夜行舟录
+    </button>
+  </div>
+</div>
+
+
+<!-- =========================
+     公告板
+========================= -->
+<div class="physical-board">
+
+  <div class="nail tl"></div>
+  <div class="nail tr"></div>
+  <div class="nail bl"></div>
+  <div class="nail br"></div>
+
+  <header class="board-header">
+
+    <object
+        class="title-sign-frame"
+        data="assets/title-sign.svg"
+        type="image/svg+xml">
+    </object>
+
+    <div class="header-actions">
+      <button class="new-post-button" id="newPostButton">
+        +发表新帖
+      </button>
+    </div>
+
+
+    </header>
+
+  <main class="tieba-floors" id="floorList"></main>
+
+  <div class="pagination" id="pagination"></div>
+
+</div>
+
+
+</div>
+
+
+<!-- =========================
+     书本
+========================= -->
+<div class="book-overlay" id="bookOverlay" hidden>
+  <div class="book-reader">
+
+    <div class="book-page">
+      <div class="book-paper">
+
+        <div class="book-paper-header">
+          <span id="bookRunningTitle"></span>
+          <span id="bookPageNumber">01</span>
+        </div>
+
+        <textarea
+          class="book-paper-content"
+          id="bookPageText"
+          spellcheck="false"
+          readonly
+        ></textarea>
+
+        <div class="book-paper-footer">
+          <span></span>
+          <span></span>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="book-page-navigation">
+      <button id="bookPrevPage" type="button">‹</button>
+      <button id="bookNextPage" type="button">›</button>
+    </div>
+
+    <div class="book-page-status" id="bookPageStatus"></div>
+
+    <div class="book-reader-tools">
+      <button id="bookDeletePage" type="button" title="删除空白页" hidden>×</button>
+      <button id="bookAddPage" type="button" title="增加下一页">＋</button>
+      <button id="bookEditPage" type="button" title="编辑">✎</button>
+      <button id="bookConfirmEdit" type="button" title="保存" hidden>✓</button>
+    </div>
+
+  </div>
+</div>
+
+
+
+
+
+
+
+<!-- 编辑窗口 -->
+
+<div class="modal-backdrop" id="editorModal" hidden>
+
+  <div class="editor-modal">
+
+    <div class="modal-header">
+        <button class="close-button" id="closeEditor">×</button>
+    </div>
+
+    <div class="form-field editor-title-field">
+        <input
+        id="postTitle"
+        maxlength="100"
+        autocomplete="off"
+        >
+    </div>
+
+    <div class="form-field editor-author-field">
+        <input
+        id="postAuthor"
+        maxlength="30"
+        autocomplete="off"
+        >
+    </div>
+
+    <div class="form-field editor-body-field">
+
+        <div class="editor-toolbar">
+            <button type="button" data-command="bold" aria-label="加粗">
+                <b>B</b>
+            </button>
+            <button type="button" data-command="italic" aria-label="斜体">
+                <i>I</i>
+            </button>
+            <button type="button" data-command="underline" aria-label="下划线">
+                <u>U</u>
+            </button>
+            <button type="button" data-command="formatBlock" data-value="blockquote" aria-label="引用">
+                ❝
+            </button>
+
+            <button type="button" data-command="justifyLeft" aria-label="左对齐">
+                <svg viewBox="0 0 24 24"><path d="M3 5h18M3 9h12M3 13h18M3 17h12M3 21h18" /></svg>
+            </button>
+            <button type="button" data-command="justifyCenter" aria-label="居中">
+                <svg viewBox="0 0 24 24"><path d="M3 5h18M6 9h12M3 13h18M6 17h12M3 21h18" /></svg>
+            </button>
+            <button type="button" data-command="justifyRight" aria-label="右对齐">
+                <svg viewBox="0 0 24 24"><path d="M3 5h18M9 9h12M3 13h18M9 17h12M3 21h18" /></svg>
+            </button>
+
+            <button type="button" id="insertImageButton" aria-label="插入图片">
+                <svg viewBox="0 0 24 24">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <path d="m21 15-5-5L5 21" />
+                </svg>
+            </button>
+        </div>
+
+        <div
+        class="editor-content"
+        id="postContent"
+        contenteditable="true"
+        spellcheck="false"
+        ></div>
+
+        <input type="file" id="imageInput" accept="image/*" hidden>
+
+    </div>
+
+    <div class="form-field editor-source-field">
+        <input
+        id="postSource"
+        autocomplete="off"
+        >
+    </div>
+
+    <div class="editor-footer">
+        <!-- <button class="cancel-button" id="cancelEditor">取消</button> -->
+        <button class="save-button" id="savePost">发表</button>
+    </div>
+
+    </div>
+</div>
+
+
+<button id="jumpToLast" class="jump-to-last" title="跳转到最后一条帖子">
+⇣
+</button>
+
+
+<script src="temp_cocktail-svg.js"></script>
+
+<script>
+(() => {
+"use strict";
+
+/* =========================
+   数据配置
+========================= */
+
+const DATA_PATH = "devils-tavern/cocktails.json";
+const IMAGE_DIR = "devils-tavern/images";
+const LOCAL_KEY = "devils-tavern-posts";
+
+let posts = [];
+let editingId = null;
+let viewingId = null;
+
+// 分页设置
+const POSTS_PER_PAGE = 10;
+let currentPage = 1;
+
+// 记录已经展开的帖子
+const expandedPosts = new Set();
+
+const pendingUploads = new Map();
+
+const $ = id => document.getElementById(id);
+
+const els = {
+  floorList: $("floorList"),
+  pagination: $("pagination"),
+  editorModal: $("editorModal"),
+  viewModal: $("viewModal"),
+  title: $("postTitle"),
+  category: $("postCategory"),
+  author: $("postAuthor"),
+  content: $("postContent"),
+  source: $("postSource"),
+  imageInput: $("imageInput")
+};
+
+
+function makeId() {
+  return Date.now().toString(36) +
+    Math.random().toString(36).slice(2, 9);
+}
+
+
+const GLASS_SHAPES = [
+  "martini",
+  "coupe",
+  "highball",
+  "rocks"
+];
+
+const DRINK_COLORS = [
+  "ruby",
+  "amber",
+  "emerald",
+  "ocean",
+  "violet"
+];
+
+function randomAvatar() {
+  return {
+    shape: GLASS_SHAPES[
+      Math.floor(Math.random() * GLASS_SHAPES.length)
+    ],
+    color: DRINK_COLORS[
+      Math.floor(Math.random() * DRINK_COLORS.length)
+    ]
+  };
+}
+
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function formatTime(value) {
+  const date = new Date(value || Date.now());
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  const pad = n => String(n).padStart(2, "0");
+
+  return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/* =========================
+   数据读取和保存
+========================= */
+
+async function loadPosts() {
+  if (window.electronAPI) {
+    try {
+      const raw = await window.electronAPI.readDataFile(DATA_PATH);
+      const parsed = JSON.parse(raw || "[]");
+
+      posts = Array.isArray(parsed) ? parsed : [];
+      return;
+    } catch (error) {
+      console.error("读取酒馆数据失败", error);
+    }
+  }
+
+  try {
+    posts = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]");
+    if (!Array.isArray(posts)) posts = [];
+  } catch {
+    posts = [];
+  }
+}
+
+async function savePosts() {
+  const json = JSON.stringify(posts, null, 2);
+
+  if (window.electronAPI) {
+    await window.electronAPI.writeDataFile(DATA_PATH, json);
+  } else {
+    localStorage.setItem(LOCAL_KEY, json);
+  }
+}
+
+async function ensureDirectories() {
+  if (!window.electronAPI) return;
+
+  try {
+    await window.electronAPI.createDataDirectory("devils-tavern");
+    await window.electronAPI.createDataDirectory(IMAGE_DIR);
+  } catch (error) {
+    console.warn("创建数据目录失败", error);
+  }
+}
+
+/* =========================
+   图片处理
+========================= */
+
+async function imageToDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+
+    reader.readAsDataURL(file);
+  });
+}
+
+
+
+async function insertImage(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+
+  const token = makeId();
+  const previewUrl = URL.createObjectURL(file);
+
+  pendingUploads.set(token, {
+    file,
+    previewUrl
+  });
+
+  const img = document.createElement("img");
+  img.src = previewUrl;
+  img.dataset.uploadToken = token;
+
+  els.content.focus();
+
+  const selection = window.getSelection();
+
+  if (
+    selection &&
+    selection.rangeCount &&
+    els.content.contains(selection.getRangeAt(0).commonAncestorContainer)
+  ) {
+    const range = selection.getRangeAt(0);
+
+    range.deleteContents();
+    range.insertNode(img);
+    range.setStartAfter(img);
+    range.collapse(true);
+
+    selection.removeAllRanges();
+    selection.addRange(range);
+    } else {
+        els.content.appendChild(img);
+    }
+}
+
+
+
+function prepareImageHTML(html) {
+  const doc = new DOMParser().parseFromString(
+    html || "",
+    "text/html"
+  );
+
+  doc.querySelectorAll("img").forEach(img => {
+    const src = img.getAttribute("src") || "";
+
+    if (
+      !src ||
+      src.startsWith("data:") ||
+      src.startsWith("blob:") ||
+      src.startsWith("http")
+    ) {
+      return;
+    }
+
+    // 先保存路径，再移除 src。
+    // 防止浏览器直接请求错误的 file:// 地址。
+    img.dataset.savedSrc = src;
+    img.removeAttribute("src");
+  });
+
+  return doc.body.innerHTML;
+}
+
+
+
+
+async function hydrateImages(root) {
+  if (!window.electronAPI?.readDataURL) {
+    console.error("readDataURL 接口不存在");
+    return;
+  }
+
+  const images = root.querySelectorAll("img");
+
+  for (const img of images) {
+    // 新粘贴的临时图片不需要读取。
+    if (img.dataset.uploadToken) continue;
+
+    const path = img.dataset.savedSrc || "";
+
+    if (!path) continue;
+
+    try {
+      const dataURL =
+        await window.electronAPI.readDataURL(path);
+
+      if (!dataURL || !dataURL.startsWith("data:")) {
+        throw new Error("没有读取到有效图片数据");
+      }
+
+      img.src = dataURL;
+
+    } catch (error) {
+      console.error("图片读取失败：", path, error);
+      img.removeAttribute("src");
+    }
+  }
+}
+
+
+
+
+/* =========================
+   图片保存
+========================= */
+
+
+
+
+async function finalizeInlineImages(root, postId) {
+  if (!window.electronAPI?.writeDataBinary) {
+    throw new Error("writeDataBinary 接口不存在");
+  }
+
+  const images = [...root.querySelectorAll("img")];
+
+  for (const img of images) {
+    const token = img.dataset.uploadToken;
+
+    // 没有上传标记，说明不是本次新粘贴的图片。
+    if (!token) continue;
+
+    const upload = pendingUploads.get(token);
+
+    if (!upload) {
+      throw new Error("找不到待保存的图片：" + token);
+    }
+
+    const file = upload.file;
+
+    const mimeExtensions = {
+      "image/png": "png",
+      "image/jpeg": "jpg",
+      "image/webp": "webp",
+      "image/gif": "gif",
+      "image/bmp": "bmp",
+      "image/avif": "avif"
+    };
+
+    const ext = mimeExtensions[file.type];
+    if (!ext) {
+        throw new Error("不支持的图片格式：" + file.type);
+    }
+
+    const path =
+      `${IMAGE_DIR}/${postId}-${Date.now()}-${makeId()}.${ext}`;
+
+    // 只在保存时写入文件。
+    await window.electronAPI.writeDataBinary(path, file);
+
+    img.dataset.savedSrc = path;
+    img.removeAttribute("data-upload-token");
+
+    // 释放临时预览地址。
+    URL.revokeObjectURL(upload.previewUrl);
+
+    pendingUploads.delete(token);
+  }
+}
+
+
+
+
+function cleanEditorHTML(root) {
+  const clone = root.cloneNode(true);
+
+  clone.querySelectorAll("img").forEach(img => {
+    const path = img.dataset.savedSrc;
+
+    if (path) {
+      // 先移除 src，避免浏览器请求磁盘路径。
+      img.removeAttribute("src");
+
+      // 暂时把正式路径放进普通自定义属性。
+      img.setAttribute("data-final-src", path);
+    }
+
+    // 不保存原图片名称。
+    img.removeAttribute("alt");
+
+    delete img.dataset.savedSrc;
+    delete img.dataset.uploadToken;
+  });
+
+  // 只在生成 HTML 字符串时，把 data-final-src 转成 src。
+  // 不会触发浏览器加载图片。
+  return clone.innerHTML.replace(
+    /\sdata-final-src=/g,
+    " src="
+  );
+}
+
+
+/* =========================
+   页面渲染
+========================= */
+
+function getAuthorInitial(author) {
+  return Array.from(author || "客").slice(0, 1).join("");
+}
+
+
+
+document.getElementById("jumpToLast").addEventListener("click", () => {
+  if (!posts.length) return;
+
+  currentPage = Math.ceil(posts.length / POSTS_PER_PAGE);
+
+  renderPosts();
+
+  requestAnimationFrame(() => {
+    const lastPost = els.floorList.querySelector(".floor-row:last-child");
+
+    if (!lastPost) return;
+
+    const targetY =
+      lastPost.getBoundingClientRect().top +
+      window.scrollY - 20;
+
+    window.scrollTo({
+      top: targetY,
+      behavior: "smooth"
+    });
+  });
+});
+
+
+
+function renderPosts() {
+  els.floorList.innerHTML = "";
+
+  const filtered = posts;
+
+  if (!filtered.length) {
+    currentPage = 1;
+    els.floorList.innerHTML = `
+      <div class="empty-state">
+        这里还没有纸条。<br><br>
+        撕一张新纸条，留下你的故事吧。
+      </div>
+    `;
+    renderPagination(0);
+    return;
+  }
+
+  const totalPages = Math.ceil(filtered.length / POSTS_PER_PAGE);
+
+  // 防止删除帖子后当前页超出范围
+  currentPage = Math.min(currentPage, totalPages);
+
+  const start = (currentPage - 1) * POSTS_PER_PAGE;
+  const pagePosts = filtered.slice(
+    start,
+    start + POSTS_PER_PAGE
+  );
+
+  pagePosts.forEach((post, pageIndex) => {
+    const index = start + pageIndex;
+
+    const author = post.author || "酒馆访客";
+    const title = post.title || "";
+    const content = post.content || "";
+    const source = post.source || "";
+
+    const row = document.createElement("article");
+    row.className = "floor-row";
+    row.dataset.id = post.id;
+
+    const authorBox = document.createElement("div");
+    authorBox.className = "floor-author";
+
+    authorBox.innerHTML = `
+      <div class="author-avatar"></div>
+      <div class="author-drink-name">${escapeHTML(author)}</div>
+    `;
+
+    const avatar = post.avatar || {
+      shape: "martini",
+      color: "ruby"
+    };
+
+    authorBox.querySelector(".author-avatar")
+      .appendChild(createCocktailGlass(avatar));
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "torn-paper-wrapper";
+
+    const tape = document.createElement("div");
+    tape.className = "washi-tape";
+
+    if (index % 2) {
+      tape.style.left = "auto";
+      tape.style.right = "30px";
+      tape.style.transform = "rotate(3deg)";
+    }
+
+    const paper = document.createElement("div");
+    paper.className = "torn-paper";
+
+    const heading = document.createElement("div");
+    heading.className = "paper-title";
+    heading.textContent = title;
+
+    const body = document.createElement("div");
+    body.className = "paper-text";
+    body.innerHTML = prepareImageHTML(content);
+
+    const expandButton = document.createElement("button");
+    expandButton.className = "post-expand-button";
+    expandButton.type = "button";
+    expandButton.textContent = "展开全文";
+
+
+    
+    const tail = document.createElement("div");
+    tail.className = "tieba-tail";
+
+    const sourceSpan = document.createElement("span");
+    sourceSpan.textContent = source;
+
+    const floorNumber = document.createElement("span");
+    floorNumber.className = "floor-num";
+    floorNumber.textContent = `${index + 1}楼`;
+
+    const time = document.createElement("span");
+    time.textContent = formatTime(
+      post.updatedAt || post.createdAt
+    );
+
+    const actions = document.createElement("div");
+    actions.className = "post-actions";
+
+    const editButton = document.createElement("button");
+    editButton.className = "post-action";
+    editButton.textContent = "编辑";
+    editButton.onclick = () => openEditor(post.id);
+
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "post-action";
+    deleteButton.textContent = "删除";
+    deleteButton.onclick = () => deletePost(post.id);
+
+    actions.append(editButton, deleteButton);
+
+    tail.append(sourceSpan, floorNumber, time, actions);
+
+    paper.append(heading, body);
+    paper.appendChild(expandButton);
+
+    paper.appendChild(tail);
+
+    wrapper.append(tape, paper);
+    row.append(authorBox, wrapper);
+
+    els.floorList.appendChild(row);
+
+    hydrateImages(body).then(() => {
+      requestAnimationFrame(() => {
+        const isLong = body.scrollHeight > 270;
+
+        if (!isLong) {
+          expandButton.remove();
+          return;
+        }
+
+        const expanded = expandedPosts.has(post.id);
+
+        body.classList.toggle("is-collapsed", !expanded);
+        expandButton.textContent = expanded ? "收起" : "展开全文";
+
+        expandButton.addEventListener("click", () => {
+          const rowTop = row.getBoundingClientRect().top;
+          const isExpanded = expandedPosts.has(post.id);
+
+          if (isExpanded) {
+            expandedPosts.delete(post.id);
+          } else {
+            expandedPosts.add(post.id);
+          }
+
+          body.classList.toggle("is-collapsed", isExpanded);
+          expandButton.textContent = isExpanded ? "展开全文" : "收起";
+
+          requestAnimationFrame(() => {
+            const newTop = row.getBoundingClientRect().top;
+            window.scrollBy(0, newTop - rowTop);
+          });
+        });
+      });
+    });
+  });
+
+  renderPagination(totalPages);
+}
+
+
+
+function renderPagination(totalPages) {
+  els.pagination.innerHTML = "";
+
+  if (totalPages <= 1) return;
+
+  function addButton(text, page, disabled = false, active = false) {
+    const button = document.createElement("button");
+
+    button.textContent = text;
+    button.disabled = disabled;
+
+    if (active) {
+      button.classList.add("active");
+    }
+
+    button.addEventListener("click", () => {
+      currentPage = page;
+      renderPosts();
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth"
+      });
+    });
+
+    els.pagination.appendChild(button);
+  }
+
+  addButton("上一页", currentPage - 1, currentPage === 1);
+
+  for (let page = 1; page <= totalPages; page++) {
+    addButton(
+      String(page),
+      page,
+      false,
+      page === currentPage
+    );
+  }
+
+  addButton(
+    "下一页",
+    currentPage + 1,
+    currentPage === totalPages
+  );
+
+  const info = document.createElement("span");
+  info.className = "pagination-info";
+  info.textContent = `${currentPage} / ${totalPages} 页`;
+
+  els.pagination.appendChild(info);
+}
+
+
+
+/* =========================
+   编辑器
+========================= */
+
+function openEditor(id = null) {
+  editingId = id;
+
+  const post = id
+    ? posts.find(item => item.id === id)
+    : null;
+
+
+  els.title.value = post?.title || "";
+  els.author.value = post?.author || "";
+  els.source.value = post?.source || "";
+  els.content.innerHTML = prepareImageHTML(post?.content || "");
+
+  els.editorModal.hidden = false;
+  document.body.style.overflow = "hidden";
+
+  hydrateImages(els.content);
+
+  els.title.focus();
+}
+
+function closeEditor() {
+  for (const upload of pendingUploads.values()) {
+    URL.revokeObjectURL(upload.previewUrl);
+  }
+  pendingUploads.clear();
+  els.editorModal.hidden = true;
+  document.body.style.overflow = "";
+  editingId = null;
+}
+
+$("newPostButton").addEventListener("click", () => openEditor());
+
+$("closeEditor").addEventListener("click", closeEditor);
+// $("cancelEditor").addEventListener("click", closeEditor);
+
+
+els.content.addEventListener("focus", () => {
+  els.content.setAttribute("contenteditable", "true");
+});
+
+/* =========================
+   富文本工具栏
+========================= */
+
+document.querySelectorAll("[data-command]").forEach(button => {
+  // 点击工具栏时，不让编辑区失去光标位置
+  button.addEventListener("mousedown", event => {
+    event.preventDefault();
+  });
+
+  button.addEventListener("click", () => {
+    const command = button.dataset.command;
+    const value = button.dataset.value || null;
+
+    els.content.focus();
+    document.execCommand(command, false, value);
+  });
+});
+
+$("insertImageButton").addEventListener("click", () => {
+  els.imageInput.click();
+});
+
+els.imageInput.addEventListener("change", async () => {
+  const file = els.imageInput.files?.[0];
+
+  if (file) {
+    await insertImage(file);
+  }
+
+  els.imageInput.value = "";
+});
+
+
+
+
+els.content.addEventListener("paste", async event => {
+  const clipboard = event.clipboardData;
+  if (!clipboard) return;
+
+  // 优先读取真正的图片文件。
+  const items = [...clipboard.items];
+
+  const imageFiles = items
+    .filter(item => item.type.startsWith("image/"))
+    .map(item => item.getAsFile())
+    .filter(Boolean);
+
+  if (imageFiles.length) {
+    event.preventDefault();
+
+    for (const file of imageFiles) {
+      await insertImage(file);
+    }
+
+    return;
+  }
+
+  // 没有图片文件时，再读取网页代码。
+  const html = clipboard.getData("text/html");
+  if (!html) return;
+
+  const doc = new DOMParser().parseFromString(
+    html,
+    "text/html"
+  );
+
+  const imageElements = [...doc.querySelectorAll("img")];
+
+  if (!imageElements.length) return;
+
+  event.preventDefault();
+
+  for (const image of imageElements) {
+    const src = image.getAttribute("src");
+
+    if (!src) continue;
+
+    try {
+      // data 图片和网络图片都尝试读取为独立文件。
+      const response = await fetch(src);
+
+      if (!response.ok) {
+        throw new Error("图片读取失败");
+      }
+
+      const blob = await response.blob();
+
+      if (!blob.type.startsWith("image/")) {
+        throw new Error("剪贴板内容不是有效图片");
+      }
+
+      const file = new File(
+        [blob],
+        "pasted-image",
+        { type: blob.type }
+      );
+
+      await insertImage(file);
+
+    } catch (error) {
+      console.error("粘贴图片失败：", src, error);
+      alert(
+        "无法读取这张图片。可能是网页不允许程序读取图片。"
+      );
+    }
+  }
+});
+
+
+/* =========================
+   保存纸条
+========================= */
+
+$("savePost").addEventListener("click", async () => {
+  const title = els.title.value.trim();
+
+
+  const id = editingId || makeId();
+
+  const oldPost = editingId
+    ? posts.find(post => post.id === editingId)
+    : null;
+
+  
+    let content;
+
+    try {
+    await finalizeInlineImages(els.content, id);
+    content = cleanEditorHTML(els.content);
+    } catch (error) {
+    console.error("图片保存失败：", error);
+    alert("图片保存失败，请查看控制台。");
+    return;
+    }
+
+  const now = new Date().toISOString();
+
+  const post = {
+    ...(oldPost || {}),
+    id,
+    title,
+    content,
+    source: els.source.value.trim(),
+    author: els.author.value.trim() || "酒馆访客",
+
+    // 只有新帖子才随机生成头像。
+    // 编辑帖子时保留原头像。
+    avatar: oldPost ? oldPost.avatar : randomAvatar(),
+
+    createdAt: oldPost?.createdAt || now,
+    updatedAt: now
+  };
+
+  if (editingId) {
+    const index = posts.findIndex(item => item.id === editingId);
+
+    if (index !== -1) {
+        posts[index] = post;
+    }
+  } else {
+    posts.push(post);
+    currentPage = Math.ceil(posts.length / POSTS_PER_PAGE);
+  }
+
+  try {
+    await savePosts();
+
+    closeEditor();
+    renderPosts();
+  } catch (error) {
+    alert("保存失败，请检查酒馆数据目录。");
+    console.error(error);
+  }
+});
+
+
+/* =========================
+   删除纸条
+========================= */
+
+function getPostImagePaths(post) {
+  if (!post?.id) return [];
+
+  const doc = new DOMParser().parseFromString(
+    post.content || "",
+    "text/html"
+  );
+
+  const prefix = `${IMAGE_DIR}/`;
+  const paths = new Set();
+
+  doc.querySelectorAll("img").forEach(img => {
+    const path =
+      img.dataset.localSrc ||
+      img.getAttribute("src") ||
+      "";
+
+    if (!path.startsWith(prefix)) return;
+
+    const filename = path.slice(prefix.length);
+
+    // 只允许删除当前帖子的图片。
+    if (
+      filename.startsWith(`${post.id}-`) &&
+      !filename.includes("/") &&
+      !filename.includes("\\")
+    ) {
+      paths.add(path);
+    }
+  });
+
+  return [...paths];
+}
+
+
+async function deletePost(id) {
+  const post = posts.find(item => item.id === id);
+  if (!post) return;
+
+  if (!confirm(`确定撕掉「${post.title}」吗？`)) {
+    return;
+  }
+
+  const imagePaths = getPostImagePaths(post);
+  const previousPosts = posts;
+
+  posts = posts.filter(item => item.id !== id);
+
+  try {
+    // 先保存帖子列表。
+    await savePosts();
+
+    // 再删除该帖子的图片。
+    if (window.electronAPI?.deleteDataFile) {
+      for (const path of imagePaths) {
+        try {
+          await window.electronAPI.deleteDataFile(path);
+        } catch (error) {
+          console.warn("删除帖子图片失败：", path, error);
+        }
+      }
+    }
+
+    renderPosts();
+
+  } catch (error) {
+    // 保存失败时恢复原来的帖子列表。
+    posts = previousPosts;
+
+    alert("删除失败。");
+    console.error(error);
+  }
+}
+
+
+/* =========================
+   快捷键
+========================= */
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !els.editorModal.hidden) {
+    // 编辑窗口打开时，不允许 Esc 直接关闭
+    return;
+  }
+
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    event.key.toLowerCase() === "s" &&
+    !els.editorModal.hidden
+  ) {
+    event.preventDefault();
+    $("savePost").click();
+  }
+});
+
+/* =========================
+   初始化
+========================= */
+
+async function init() {
+  await ensureDirectories();
+  await loadCocktailGlassSprite();
+  await loadPosts();
+  renderPosts();
+}
+
+init();
+
+})();
+</script>
+
+
+
+
+<!-- =========================
+     私人书架 JavaScript
+========================= -->
+
+<!-- =========================
+     4. JavaScript
+========================= -->
+
+<script>
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "devils-tavern-books";
+
+  const BOOKS = [
+    "雨夜渡口志异",
+    "第七号当铺残卷",
+    "失眠者观察手记",
+    "旧日回声集",
+    "雾夜行舟录"
+  ];
+
+  const overlay = document.getElementById("bookOverlay");
+  const textarea = document.getElementById("bookPageText");
+
+  const runningTitle = document.getElementById("bookRunningTitle");
+  const pageNumber = document.getElementById("bookPageNumber");
+  const pageStatus = document.getElementById("bookPageStatus");
+
+  const prevButton = document.getElementById("bookPrevPage");
+  const nextButton = document.getElementById("bookNextPage");
+  const addButton = document.getElementById("bookAddPage");
+  const deleteButton = document.getElementById("bookDeletePage");
+  const editButton = document.getElementById("bookEditPage");
+  const confirmButton = document.getElementById("bookConfirmEdit");
+
+  let storageData = readStorage();
+
+  let currentBook = -1;
+  let currentPage = 0;
+  let pages = [];
+  let editing = false;
+  let isComposing = false;
+
+  function readStorage() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (error) {
+      console.error("无法读取书本数据：", error);
+      return {};
+    }
+  }
+
+  function saveStorage() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(storageData)
+      );
+    } catch (error) {
+      console.error("书本保存失败：", error);
+    }
+  }
+
+  /*
+   * 读取旧数据。
+   * 不修改旧数据。
+   * 不自动截断旧内容。
+   */
+  function loadPages(bookIndex) {
+    const title = BOOKS[bookIndex];
+
+    let saved =
+      storageData[bookIndex] ??
+      storageData[String(bookIndex)] ??
+      storageData[title];
+
+    if (saved === undefined && storageData.books) {
+      saved =
+        storageData.books[bookIndex] ??
+        storageData.books[String(bookIndex)] ??
+        storageData.books[title];
+    }
+
+    if (typeof saved === "string") {
+      return [saved];
+    }
+
+    if (Array.isArray(saved)) {
+      return saved.map(item => String(item ?? ""));
+    }
+
+    if (saved && typeof saved === "object") {
+      if (Array.isArray(saved.pages)) {
+        return saved.pages.map(item => String(item ?? ""));
+      }
+
+      if (typeof saved.content === "string") {
+        return [saved.content];
+      }
+
+      if (typeof saved.text === "string") {
+        return [saved.text];
+      }
+    }
+
+    return [""];
+  }
+
+  function saveBook() {
+    if (currentBook < 0) return;
+
+    storageData[String(currentBook)] = pages.slice();
+    saveStorage();
+  }
+
+  function saveCurrentPage() {
+    if (currentBook < 0) return;
+
+    pages[currentPage] = textarea.value;
+    saveBook();
+    updateButtons();
+  }
+
+  function updateButtons() {
+    prevButton.disabled = currentPage <= 0;
+    nextButton.disabled = currentPage >= pages.length - 1;
+
+    deleteButton.hidden =
+      pages.length <= 1 ||
+      pages[currentPage] !== "";
+
+    addButton.hidden = false;
+    editButton.hidden = editing;
+    confirmButton.hidden = !editing;
+
+    pageNumber.textContent =
+      String(currentPage + 1).padStart(2, "0");
+
+    pageStatus.textContent =
+      `${currentPage + 1} / ${pages.length}`;
+  }
+
+  function renderPage() {
+    textarea.value = pages[currentPage] ?? "";
+    textarea.readOnly = !editing;
+
+    updateButtons();
+  }
+
+  function openBook(bookIndex) {
+    currentBook = bookIndex;
+    currentPage = 0;
+    editing = false;
+    isComposing = false;
+
+    pages = loadPages(bookIndex);
+
+    if (pages.length === 0) {
+      pages = [""];
+    }
+
+    runningTitle.textContent = BOOKS[bookIndex];
+
+    renderPage();
+    overlay.hidden = false;
+
+    document.querySelectorAll(".book-spine").forEach(spine => {
+      spine.classList.toggle(
+        "selected",
+        Number(spine.dataset.book) === bookIndex
+      );
+    });
+  }
+
+  function closeBook() {
+    if (editing) {
+      saveCurrentPage();
+    }
+
+    editing = false;
+    textarea.readOnly = true;
+    overlay.hidden = true;
+
+    currentBook = -1;
+    currentPage = 0;
+
+    document.querySelectorAll(".book-spine").forEach(spine => {
+      spine.classList.remove("selected");
+    });
+  }
+
+  /* 测量文字是否能放进当前页面。 */
+  function fitsPage(text) {
+    const width = textarea.clientWidth;
+    const height = textarea.clientHeight;
+
+    if (!width || !height) return true;
+
+    const test = document.createElement("textarea");
+    const style = getComputedStyle(textarea);
+
+    test.setAttribute("aria-hidden", "true");
+
+    Object.assign(test.style, {
+      position: "fixed",
+      left: "-10000px",
+      top: "0",
+      visibility: "hidden",
+      width: width + "px",
+      height: height + "px",
+      padding: style.padding,
+      border: style.border,
+      boxSizing: style.boxSizing,
+      fontFamily: style.fontFamily,
+      fontSize: style.fontSize,
+      fontWeight: style.fontWeight,
+      fontStyle: style.fontStyle,
+      lineHeight: style.lineHeight,
+      letterSpacing: style.letterSpacing,
+      wordSpacing: style.wordSpacing,
+      whiteSpace: "pre-wrap",
+      overflowWrap: "break-word",
+      wordBreak: "break-word",
+      overflow: "hidden"
+    });
+
+    document.body.appendChild(test);
+    test.value = text;
+
+    const result = test.scrollHeight <= test.clientHeight + 1;
+
+    test.remove();
+    return result;
+  }
+
+  /* 找到粘贴内容中能放下的最长部分。 */
+  function getPasteText(text, before, after) {
+    const chars = Array.from(text);
+    let low = 0;
+    let high = chars.length;
+
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      const inserted = chars.slice(0, middle).join("");
+
+      const candidate = before + inserted + after;
+
+      if (fitsPage(candidate)) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+
+    return chars.slice(0, low).join("");
+  }
+
+  /* 书脊点击 */
+  document.querySelectorAll(".book-spine").forEach(spine => {
+    spine.addEventListener("click", () => {
+      openBook(Number(spine.dataset.book));
+    });
+  });
+
+  /* 翻到上一页 */
+  prevButton.addEventListener("click", () => {
+    if (currentPage <= 0) return;
+
+    if (editing) {
+      saveCurrentPage();
+      editing = false;
+    }
+
+    currentPage--;
+    renderPage();
+  });
+
+  /* 翻到下一页 */
+  nextButton.addEventListener("click", () => {
+    if (currentPage >= pages.length - 1) return;
+
+    if (editing) {
+      saveCurrentPage();
+      editing = false;
+    }
+
+    currentPage++;
+    renderPage();
+  });
+
+  /* 在当前页后面增加一页 */
+  addButton.addEventListener("click", () => {
+    if (currentBook < 0) return;
+
+    if (editing) {
+      saveCurrentPage();
+      editing = false;
+    }
+
+    const insertAt = currentPage + 1;
+
+    pages.splice(insertAt, 0, "");
+    currentPage = insertAt;
+
+    saveBook();
+    renderPage();
+  });
+
+  /* 只删除当前空白页 */
+  deleteButton.addEventListener("click", () => {
+    if (pages.length <= 1) return;
+    if (pages[currentPage] !== "") return;
+
+    pages.splice(currentPage, 1);
+
+    if (currentPage >= pages.length) {
+      currentPage = pages.length - 1;
+    }
+
+    editing = false;
+
+    saveBook();
+    renderPage();
+  });
+
+  /* 开始编辑 */
+  editButton.addEventListener("click", () => {
+    editing = true;
+    textarea.readOnly = false;
+
+    updateButtons();
+    textarea.focus();
+  });
+
+  /* 保存并退出编辑 */
+  confirmButton.addEventListener("click", () => {
+    saveCurrentPage();
+
+    editing = false;
+    textarea.readOnly = true;
+
+    updateButtons();
+  });
+
+  /* 普通输入：不允许输入超出页面容量的内容。 */
+  textarea.addEventListener("beforeinput", event => {
+    if (!editing || isComposing) return;
+
+    if (event.inputType.startsWith("delete")) return;
+
+    if (
+      event.inputType === "insertFromPaste" ||
+      event.inputType === "insertFromDrop"
+    ) {
+      return;
+    }
+
+    if (typeof event.data !== "string") return;
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+
+    const candidate =
+      textarea.value.slice(0, start) +
+      event.data +
+      textarea.value.slice(end);
+
+    if (!fitsPage(candidate)) {
+      event.preventDefault();
+    }
+  });
+
+  /* 粘贴：自动截断，不会整段拒绝。 */
+  textarea.addEventListener("paste", event => {
+    if (!editing) return;
+
+    event.preventDefault();
+
+    const pasted =
+      event.clipboardData?.getData("text/plain") || "";
+
+    if (!pasted) return;
+
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+
+    const before = textarea.value.slice(0, start);
+    const after = textarea.value.slice(end);
+
+    const inserted = getPasteText(pasted, before, after);
+
+    if (!inserted) return;
+
+    textarea.setRangeText(
+      inserted,
+      start,
+      end,
+      "end"
+    );
+
+    saveCurrentPage();
+  });
+
+  /* 输入法开始输入。 */
+  textarea.addEventListener("compositionstart", () => {
+    isComposing = true;
+  });
+
+  /* 输入法结束输入。 */
+  textarea.addEventListener("compositionend", () => {
+    isComposing = false;
+
+    if (!editing) return;
+
+    if (!fitsPage(textarea.value)) {
+      const oldStart = textarea.selectionStart;
+      const oldEnd = textarea.selectionEnd;
+
+      const fixedText = getPasteText(
+        textarea.value,
+        "",
+        ""
+      );
+
+      textarea.value = fixedText;
+
+      textarea.setSelectionRange(
+        Math.min(oldStart, fixedText.length),
+        Math.min(oldEnd, fixedText.length)
+      );
+    }
+
+    saveCurrentPage();
+  });
+
+  /* 输入时只保存，不刷新文本框。 */
+  textarea.addEventListener("input", () => {
+    if (!editing || isComposing) return;
+    saveCurrentPage();
+  });
+
+  /* 点击背景关闭。 */
+  overlay.addEventListener("click", event => {
+    if (event.target === overlay) {
+      closeBook();
+    }
+  });
+
+  /* ESC 关闭。 */
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !overlay.hidden) {
+      closeBook();
+    }
+  });
+
+})();
+</script>
+
+
+
+
+
+</body>
+</html>
