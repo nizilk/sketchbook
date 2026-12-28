@@ -1096,8 +1096,7 @@ button {
 }
 
 .cover-title {
-  /* width: 85%; */
-  padding: 30px 0 0;
+  padding: 15px 0 0;
   border: 0;
   outline: 0;
   background: transparent;
@@ -1107,6 +1106,8 @@ button {
   line-height: 1.6;
   text-align: center;
   letter-spacing: 5px;
+  width: 100%;
+  text-align: center;
 }
 
 
@@ -1170,10 +1171,12 @@ button {
 
 /* 文本固定区域 */
 #bookIntroText {
-  width: auto;
-  height: auto;
-  margin: 20px 5px 0;
-  padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 5px 0 5px;
+  padding: 0 5px;
   resize: none;
   border: 0;
   outline: 0;
@@ -1185,7 +1188,8 @@ button {
   letter-spacing: 1px;
   text-align: center;
   white-space: pre-wrap;
-  overflow: hidden;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .book-content-page {
@@ -3090,9 +3094,9 @@ init();
     }
   }
 
-  function fitsPage(value) {
+  function fitsPage(value, target=textarea) {
     const test = document.createElement("textarea");
-    const style = getComputedStyle(textarea);
+    const style = getComputedStyle(target);
 
     Object.assign(test.style, {
       position: "fixed",
@@ -3181,7 +3185,7 @@ init();
     insertAtCursor(spaces);
   });
 
-  function getFittingText(inserted, before, after) {
+  function getFittingText(inserted, before, after, target = textarea) {
     const chars = Array.from(inserted);
     let low = 0;
     let high = chars.length;
@@ -3191,7 +3195,7 @@ init();
       const candidate =
         before + chars.slice(0, middle).join("") + after;
 
-      if (fitsPage(candidate)) {
+      if (fitsPage(candidate, target)) {
         low = middle;
       } else {
         high = middle - 1;
@@ -3407,6 +3411,74 @@ init();
     if (!editing || composing) return;
     saveCurrent();
   });
+
+
+  introText.addEventListener("beforeinput", event => {
+    if (!editing || composing) return;
+    if (event.inputType.startsWith("delete")) return;
+    if (event.inputType === "insertFromPaste") return;
+
+    if (typeof event.data !== "string") return;
+
+    const start = introText.selectionStart;
+    const end = introText.selectionEnd;
+
+    const candidate =
+      introText.value.slice(0, start) +
+      event.data +
+      introText.value.slice(end);
+
+    if (!fitsPage(candidate, introText)) {
+      event.preventDefault();
+    }
+  });
+
+  introText.addEventListener("paste", event => {
+    if (!editing) return;
+
+    event.preventDefault();
+
+    const pasted =
+      event.clipboardData?.getData("text/plain") || "";
+
+    const start = introText.selectionStart;
+    const end = introText.selectionEnd;
+
+    const before = introText.value.slice(0, start);
+    const after = introText.value.slice(end);
+
+    const inserted = getFittingText(
+      pasted,
+      before,
+      after,
+      introText
+    );
+
+    introText.setRangeText(
+      inserted,
+      start,
+      end,
+      "end"
+    );
+
+    saveCurrent();
+  });
+
+  introText.addEventListener("compositionend", () => {
+    composing = false;
+
+    if (!fitsPage(introText.value, introText)) {
+      introText.value = getFittingText(
+        introText.value,
+        "",
+        "",
+        introText
+      );
+    }
+
+    saveCurrent();
+  });
+
 
   introImageButton.addEventListener("click", () => {
     if (editing && currentPage === -1) {
