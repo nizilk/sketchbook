@@ -14,7 +14,8 @@ from extract import (
     extract_hidden_states,
 )
 
-
+import joblib
+from sklearn.decomposition import PCA
 
 # ============================================================
 # 1. 实验配置
@@ -46,11 +47,11 @@ CONFIG = {
     "seed": 42,
 
     # 状态构造
-    "delay": 1,     # 延迟状态=2, 表示每个动力学状态包含连续两个 Token 位置的状态
-    "pca_dim_per_layer": 8, # 每层保留多少个 PCA 维度
+    # "delay": 1,     # 延迟状态=2, 表示每个动力学状态包含连续两个 Token 位置的状态
+    # "pca_dim_per_layer": 8, # 每层保留多少个 PCA 维度
     # PCA 校准轨迹数
-    "pca_calibration_trajectories": 24,     # 用多少条轨迹拟合 PCA
-    "pca_samples_per_trajectory": 64,       # 每条校准轨迹抽取多少个 Token 状态
+    # "pca_calibration_trajectories": 24,     # 用多少条轨迹拟合 PCA
+    # "pca_samples_per_trajectory": 64,       # 每条校准轨迹抽取多少个 Token 状态
 
 
     # 转移矩阵
@@ -75,6 +76,8 @@ CONFIG = {
 
     "lfads_checkpoint": "./dynamics_results/lfads_models.pt",
     "reducer_kl_warmup_epochs": 2,
+
+    "pca_checkpoint": "./dynamics_results/pca_models.pkl",
 }
 
 
@@ -302,6 +305,58 @@ def extract_fit_hidden_states(records, model):
     return hidden_records
 
 
+
+def fit_layerwise_pca(hidden_records):
+    num_layers = hidden_records[0]["hidden"].shape[0]
+    pca_models = []
+
+    for layer in range(num_layers):
+        sequences = [
+            item["hidden"][layer].float().numpy()
+            for item in hidden_records
+        ]
+
+        all_states = np.concatenate(sequences, axis=0)
+
+        train_mean = all_states.mean(axis=0)
+        train_std = all_states.std(axis=0)
+        train_std = np.maximum(train_std, 1e-6)
+
+        normalized = (
+            all_states - train_mean
+        ) / train_std
+
+        if len(normalized) < CONFIG["reducer_dim"]:
+            raise ValueError(
+                f"Layer {layer}: not enough PCA samples."
+            )
+
+        pca = PCA(
+            n_components=CONFIG["reducer_dim"],
+            svd_solver="randomized",
+            random_state=CONFIG["seed"],
+        )
+
+        pca.fit(normalized)
+
+        pca_models.append({
+            "pca": pca,
+            "mean": train_mean,
+            "std": train_std,
+        })
+
+        print(
+            f"PCA Layer {layer}: "
+            f"explained variance="
+            f"{pca.explained_variance_ratio_.sum():.4f}"
+        )
+
+        del sequences, all_states, normalized
+
+    return pca_models
+
+
+
 def transform_one_record(record, hidden, reducer_models):
 
     hidden_np = hidden.float().numpy()
@@ -386,6 +441,16 @@ def main():
         records,
         model,
     )
+
+    # 4.5 拟合PCA
+    print("\nFitting PCA baseline...")
+    pca_models = fit_layerwise_pca(hidden_records)
+    joblib.dump(
+        pca_models,
+        CONFIG["pca_checkpoint"],
+    )
+    print("PCA models saved:", CONFIG["pca_checkpoint"])
+    del pca_models
 
     # 5. Save training question information.
     training_question_ids = sorted({
