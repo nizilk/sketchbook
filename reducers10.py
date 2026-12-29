@@ -407,7 +407,7 @@ class LFADS(nn.Module):
         }
 
 
-    def loss(self, x, mask, output):
+    def loss(self, x, mask, output, kl_weight=1.0,):
 
         x = self.normalize(x)
         recon = output["reconstruction"]
@@ -489,7 +489,7 @@ class LFADS(nn.Module):
         g0_kl = g0_kl_per_sequence.mean()
         input_kl = input_kl_per_sequence.mean()
 
-        total = reconstruction_loss + g0_kl + input_kl
+        total = reconstruction_loss + kl_weight * ( g0_kl + input_kl )
 
         return {
             "total": total,
@@ -763,10 +763,11 @@ def train_sequence_model(
     model,
     sequences,
     epochs=100,
-    batch_size=4,
+    batch_size=1,
     learning_rate=1e-3,
     device="cuda",
     description="Training",
+    kl_warmup_epochs=10,
 ):
     model = model.to(device)
 
@@ -782,7 +783,16 @@ def train_sequence_model(
 
         model.train()
 
-        epoch_loss = 0.0
+        # KL weight increases linearly from 0 to 1.
+        if isinstance(model, LFADS):
+            kl_weight = min(
+                1.0,
+                (epoch + 1) / max(kl_warmup_epochs, 1),
+            )
+        else:
+            kl_weight = 1.0
+
+        epoch_metrics = {}
         batches = 0
 
         for start in range(0, len(indices), batch_size):
@@ -802,11 +812,19 @@ def train_sequence_model(
 
             output = model(x, mask)
 
-            losses = model.loss(
-                x,
-                mask,
-                output,
-            )
+            if isinstance(model, LFADS):
+                losses = model.loss(
+                    x,
+                    mask,
+                    output,
+                    kl_weight=kl_weight,
+                )
+            else:
+                losses = model.loss(
+                    x,
+                    mask,
+                    output,
+                )
 
             loss = losses["total"]
 
@@ -820,13 +838,40 @@ def train_sequence_model(
 
             optimizer.step()
 
-            epoch_loss += loss.item()
+            # Record every loss component.
+            for key, value in losses.items():
+                epoch_metrics[key] = (
+                    epoch_metrics.get(key, 0.0)
+                    + value.detach().item()
+                )
+
             batches += 1
 
-        if (epoch + 1) % 10 == 0:
+            del x, mask, lengths, output, losses
+
+        averages = {
+            key: value / max(batches, 1)
+            for key, value in epoch_metrics.items()
+        }
+
+        if isinstance(model, LFADS):
             tqdm.write(
-                f"Epoch {epoch + 1}/{epochs}, "
-                f"Loss {epoch_loss / max(batches, 1):.6f}"
+                f"[{description}] "
+                f"Epoch {epoch + 1}/{epochs} | "
+                f"Total: {averages['total']:.4f} | "
+                f"Recon: {averages['reconstruction']:.4f} | "
+                f"G0 KL: {averages['g0_kl']:.4f} | "
+                f"Input KL: {averages['input_kl']:.4f} | "
+                f"KL Weight: {kl_weight:.3f}"
+            )
+        else:
+            tqdm.write(
+                f"[{description}] "
+                f"Epoch {epoch + 1}/{epochs} | "
+                + " | ".join(
+                    f"{key}: {value:.4f}"
+                    for key, value in averages.items()
+                )
             )
 
     model.eval()
@@ -846,6 +891,7 @@ def fit_layerwise_lfads(
     batch_size=1,
     learning_rate=1e-3,
     device="cuda",
+    kl_warmup_epochs=10,
 ):
     models = []
 
@@ -896,6 +942,7 @@ def fit_layerwise_lfads(
             learning_rate=learning_rate,
             device=device,
             description=f"LFADS Layer {layer}",
+            kl_warmup_epochs=kl_warmup_epochs,
         )
 
         model = model.cpu()
