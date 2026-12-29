@@ -250,16 +250,13 @@ training_ids = set(
     metadata["training_question_ids"]
 )
 
-eval_data = [
-    test_data[i] for i in range(len(test_data))
-    if i not in training_ids
-]
-
 
 records = collect_trajectories(
-    eval_data,
+    test_data,
     model,
     tokenizer,
+    size = CONFIG["eval_num_questions"],
+    exclude_question_ids = training_ids
 )
 
 hidden_records = extract_fit_hidden_states(
