@@ -100,13 +100,10 @@ def collect_trajectories(data, model, tokenizer, size=None, exclude_question_ids
             if qid not in exclude_question_ids
         ])
 
-    if len(available_ids) < size:
-        raise ValueError(
-            f"数据只有 {len(available_ids)} 道题，"
-            f"但要求 {size} 道。"
-        )
-
     if size:
+        if len(available_ids) < size:
+            raise ValueError("Not enough questions.")
+            
         selected_ids = rng.choice(
             available_ids,
             size=size,
@@ -163,11 +160,6 @@ def collect_trajectories(data, model, tokenizer, size=None, exclude_question_ids
 
             for output in result["outputs"]:
                 generated_ids = output["generated_token_ids"]
-
-                if len(generated_ids) <= CONFIG["delay"]:
-                    raise RuntimeError(
-                        "生成序列太短，无法构造延迟状态。"
-                    )
 
                 records.append({
                     "question_id": int(selected_ids[start + idx]),
