@@ -317,7 +317,7 @@ eval_layer_sequences = collect_layer_sequences(
 )
 
 # 2. Evaluate all LFADS layers.
-results = evaluate_layerwise_lfads(
+lfads_results = evaluate_layerwise_lfads(
     models,
     eval_layer_sequences,
     device="cuda",
