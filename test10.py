@@ -27,6 +27,7 @@ CONFIG = {
 
     # 轨迹采集_训练数据
     "num_questions": 10,   # 使用 200 道题目
+    "eval_num_questions": 10,  # 测试集尺寸
     "num_rollouts": 4,     # 每道题生成 10 条回答
     "generation_batch_size": 2, # 每次处理 1 道题
     "max_new_tokens": 2048,
@@ -73,6 +74,7 @@ CONFIG = {
     "reducer_lr": 1e-3,
 
     "lfads_checkpoint": "./dynamics_results/lfads_models.pt",
+    "reducer_kl_warmup_epochs": 10,
 }
 
 
@@ -82,7 +84,7 @@ CONFIG = {
 # ============================================================
 
 
-def collect_trajectories(data, model, tokenizer, size=None):
+def collect_trajectories(data, model, tokenizer, size=None, exclude_question_ids=None,):
 
     if len(data) < CONFIG["num_questions"]:
         raise ValueError(
@@ -93,10 +95,16 @@ def collect_trajectories(data, model, tokenizer, size=None):
     # 固定随机种子，保证题目选择可复现
     rng = np.random.default_rng(CONFIG["seed"])
 
-    if size:
+    # 排除训练题目。
+    if exclude_question_ids is not None:
+        available_ids = np.array([
+            qid for qid in available_ids
+            if qid not in exclude_question_ids
+        ])
 
+    if size:
         selected_ids = rng.choice(
-            len(data),
+            available_ids,
             size=size,
             replace=False,
         )
@@ -124,7 +132,10 @@ def collect_trajectories(data, model, tokenizer, size=None):
         desc="Generating",
         unit="batch",
     ):
-        batch = samples[start:start + batch_size]
+        batch = [
+            samples[i]
+            for i in range(start, min(start + batch_size, len(samples)))
+        ]
 
         results = generate_batch(
             batch,
@@ -243,6 +254,7 @@ def fit_advanced_reducer(hidden_states):
             epochs=CONFIG["reducer_epochs"],
             batch_size=CONFIG["reducer_batch_size"],
             learning_rate=CONFIG["reducer_lr"],
+            kl_warmup_epochs=CONFIG["reducer_kl_warmup_epochs"],
         )
 
     elif method == "nlgssm":
@@ -402,6 +414,7 @@ def main():
         "latent_dim": CONFIG["reducer_dim"],
         "epochs": CONFIG["reducer_epochs"],
         "batch_size": CONFIG["reducer_batch_size"],
+        "kl_warmup_epochs": CONFIG["reducer_kl_warmup_epochs"],
     }
 
     save_layerwise_lfads(
