@@ -27,8 +27,8 @@ CONFIG = {
 
     # 轨迹采集_训练数据
     "num_questions": 10,   # 使用 200 道题目
-    "eval_num_questions": 10,  # 测试集尺寸
-    "num_rollouts": 4,     # 每道题生成 10 条回答
+    "eval_num_questions": 5,  # 测试集尺寸
+    "num_rollouts": 2,     # 每道题生成 10 条回答
     "generation_batch_size": 2, # 每次处理 1 道题
     "max_new_tokens": 2048,
 
@@ -69,12 +69,12 @@ CONFIG = {
     # 其他的降维工具
     "reducer": "lfads",     # "lfads", "nlgssm"
     "reducer_dim": 8,
-    "reducer_epochs": 50,
-    "reducer_batch_size": 1,
+    "reducer_epochs": 5,
+    "reducer_batch_size": 4,
     "reducer_lr": 1e-3,
 
     "lfads_checkpoint": "./dynamics_results/lfads_models.pt",
-    "reducer_kl_warmup_epochs": 10,
+    "reducer_kl_warmup_epochs": 2,
 }
 
 
@@ -86,21 +86,22 @@ CONFIG = {
 
 def collect_trajectories(data, model, tokenizer, size=None, exclude_question_ids=None,):
 
-    if len(data) < CONFIG["num_questions"]:
-        raise ValueError(
-            f"数据只有 {len(data)} 道题，"
-            f"但要求 {CONFIG['num_questions']} 道。"
-        )
-
     # 固定随机种子，保证题目选择可复现
     rng = np.random.default_rng(CONFIG["seed"])
 
+    available_ids = np.arange(len(data))
     # 排除训练题目。
     if exclude_question_ids is not None:
         available_ids = np.array([
             qid for qid in available_ids
             if qid not in exclude_question_ids
         ])
+
+    if len(available_ids) < size:
+        raise ValueError(
+            f"数据只有 {len(available_ids)} 道题，"
+            f"但要求 {size} 道。"
+        )
 
     if size:
         selected_ids = rng.choice(
