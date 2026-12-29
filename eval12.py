@@ -4,6 +4,7 @@ os.environ["CUDA_VISIBLE_DEVICES"]="3"
 import numpy as np
 import torch
 import gc
+import joblib
 
 
 def evaluate_reconstruction(
@@ -105,6 +106,9 @@ def evaluate_reconstruction(
                 # PCA was fitted on standardized training data.
                 latent = model.transform(x_norm)
                 reconstruction = model.inverse_transform(latent)
+
+            elif method == "mean":
+                reconstruction = np.zeros_like(x_norm)
 
             else:
                 raise ValueError(
@@ -220,6 +224,43 @@ def evaluate_layerwise_lfads(
     return results
 
 
+def evaluate_layerwise_baselines(
+    pca_models,
+    layer_sequences,
+):
+    results = []
+
+    for layer, (pca_info, sequences) in enumerate(
+        zip(pca_models, layer_sequences)
+    ):
+        train_mean = pca_info["mean"]
+        train_std = pca_info["std"]
+        pca = pca_info["pca"]
+
+        for method, reducer in [
+            ("pca", pca),
+            ("mean", None),
+        ]:
+            result = evaluate_reconstruction(
+                model=reducer,
+                test_sequences=sequences,
+                method=method,
+                train_mean=train_mean,
+                train_std=train_std,
+                device="cpu",
+            )
+
+            result["layer"] = layer
+            results.append(result)
+
+            print(
+                f"{method.upper()} Layer {layer}: "
+                f"MSE={result['MSE']:.6f}, "
+                f"RMSE={result['RMSE']:.6f}, "
+                f"R2={result['R2']:.6f}"
+            )
+
+    return results
 
 
 from extract import (
@@ -282,7 +323,20 @@ results = evaluate_layerwise_lfads(
     device="cuda",
 )
 
-# 3. Save evaluation results.
+# 3. Load PCA models.
+pca_models = joblib.load(
+    "./dynamics_results/pca_models.pkl"
+)
+
+# 4. Evaluate PCA and Mean.
+baseline_results = evaluate_layerwise_baselines(
+    pca_models,
+    eval_layer_sequences,
+)
+
+results = lfads_results + baseline_results
+
+# 5. Save evaluation results.
 import json
 
 result_path = os.path.join(
@@ -300,7 +354,7 @@ with open(result_path, "w", encoding="utf-8") as f:
 
 print("Evaluation saved:", result_path)
 
-# 4. Release memory.
+# 6. Release memory.
 del eval_layer_sequences
 del hidden_records
 del models
